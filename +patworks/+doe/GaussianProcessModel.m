@@ -12,7 +12,9 @@ classdef GaussianProcessModel
     %   Inputs:
     %       SCHEMA - patworks.doe.FactorSchema
     %       RUNS   - table of the settings that were made. A setting may lie
-    %                outside a bound by a tenth of the range of the factor
+    %                outside a bound by a tenth of the range of the factor, but
+    %                a mixture part never below 0 or above 1. The parts of a
+    %                blend may add up to one within 0.01
     %       Y      - one row per run and one column per response. NaN where there
     %                is no result: every response is fitted to its own runs. Each
     %                needs at least 5 results, or one more than there are factors
@@ -80,9 +82,15 @@ classdef GaussianProcessModel
     %       model is no evidence for a design space, and designSpaceMC does not
     %       take it.
     %
-    %   Errors: patworks:doe:TooFewResults when a response has too few results,
-    %   patworks:doe:FactorBounds when a run lies farther outside the bounds,
-    %   patworks:doe:ResponseSize when Y or ResponseNames does not fit.
+    %   Errors:
+    %       patworks:doe:TooFewResults - a response has too few results
+    %       patworks:doe:FactorBounds  - a run lies farther outside the bounds
+    %       patworks:doe:MixtureSum    - the parts of a blend miss one by more
+    %                                    than 0.01
+    %       patworks:doe:FactorNames, patworks:doe:FactorLevel - RUNS has other
+    %                                    factors or labels than SCHEMA
+    %       patworks:doe:Blocks        - not one valid label per run
+    %       patworks:doe:ResponseSize  - Y or ResponseNames does not fit
     %
     %   References:
     %       Rasmussen, C.E. and Williams, C.K.I. (2006). Gaussian Processes for
@@ -202,7 +210,9 @@ classdef GaussianProcessModel
             %   the range.
             %
             %   A setting may lie outside a bound by a tenth of the range of the
-            %   factor, as for the runs of the fit.
+            %   factor, as for the runs of the fit, but a mixture part never
+            %   below 0 or above 1. The parts of a blend may add up to one within
+            %   0.01.
             %
             %   [Y,LOWER,UPPER,DETAILS] = PREDICT(...) also returns
             %       StandardError      - per setting and response

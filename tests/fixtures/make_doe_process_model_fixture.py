@@ -18,6 +18,9 @@ Per case:
   Joint                 mean and covariance of one new run at each of New, in the blocks NewBlocks
   LeaveOneOut           every run predicted from the others by the same formulas, one run deleted at a time; the same
                         for the second-order model with covariance s I + w [same block]. s and w: weighted means
+Awkward                 six runs with a covariance that no data can have (blocks: 1 with 2, 2 with 3, but 1 not with 3) and a Best
+                        near two bounds. So every rule of the sets acts: an eigenvalue below 0.25, sets on a bound, a
+                        weight above 0.25, and sets whose covariance is not positive definite (J = 1e10, weight 0)
 ExpectedDistance        E|f - T| of a normal variable by numerical integration
 Needs numpy and scipy. Run from the repository root:
     python3 tests/fixtures/make_doe_process_model_fixture.py
@@ -42,6 +45,7 @@ class Case:
         self.name, self.factors, self.runs = name, factors, np.asarray(runs, float)
         self.blocks = np.ones(len(runs), int) if blocks is None else np.asarray(blocks)
         self.has_blocks = blocks is not None
+        self.same = self.blocks[:, None] == self.blocks[None]
         kinds = [f[0] for f in factors.values()]
         self.numeric = [j for j, k in enumerate(kinds) if k != "categorical"]
         self.category = [j for j, k in enumerate(kinds) if k == "categorical"]
@@ -80,12 +84,15 @@ class Case:
 
     def covariance(self, theta, rows=slice(None)):
         _, s, _, _, w = self.read(theta)
-        X, g = self.runs[rows], self.blocks[rows]
-        return self.k(theta, X, X) + w * (g[:, None] == g[None]) + (s + 1e-9) * np.eye(len(X))
+        X = self.runs[rows]
+        return self.k(theta, X, X) + w * self.same[rows][:, rows] + (s + 1e-9) * np.eye(len(X))
 
     def objective(self, theta):
         l, s, v, rho, w = self.read(theta)
-        inverse = np.linalg.inv(self.covariance(theta))
+        A = self.covariance(theta)
+        if np.linalg.eigvalsh(A)[0] <= 0:
+            return 1e10
+        inverse = np.linalg.inv(A)
         b = inverse.sum(0) @ self.t / inverse.sum()
         r = self.t - b
         logs = lambda x, centre, sd: -0.5 * ((np.log(x) - centre) / sd) ** 2
@@ -116,9 +123,12 @@ class Case:
         r = minimize(self.objective, found.x, jac=self.gradient, method="BFGS", options=dict(gtol=1e-9))
         return (r.x, r.fun) if r.fun < found.fun else (found.x, found.fun)
 
-    def sets(self, best, z, h=1e-3):
+    def curvature(self, best, h=1e-3):
         H = np.array([(self.gradient(best + h * e) - self.gradient(best - h * e)) / (2 * h) for e in np.eye(self.q)])
-        values, V = np.linalg.eigh((H + H.T) / 2)
+        return (H + H.T) / 2
+
+    def sets(self, best, z):
+        values, V = np.linalg.eigh(self.curvature(best))
         root = np.linalg.inv(sqrtm(V @ np.diag(np.maximum(values, 0.25)) @ V.T).real)
         theta = np.clip(best + z @ root, *self.limits())
         logw = np.array([-self.objective(t) for t in theta]) + 0.5 * (z**2).sum(1)
@@ -276,6 +286,27 @@ for case, new in cases:
         SecondOrder=[] if e2 is None else number(e2), SecondOrderStandardized=[] if e2 is None else number(z2))
     out["Cases"].append(record)
     print(case.name, "J", round(value, 4), "theta", np.round(best, 2), "largest weight", w.max().round(3))
+
+rows = [0, 1, 2, 6, 7, 8]                                   # of the last case
+few = Case("awkward", case.factors, case.runs[rows], case.y[rows], case.blocks[rows])
+few.same = np.ones((6, 6), bool)
+few.same[0, 2] = few.same[2, 0] = False
+best = np.array([-3.0, 0.4, -3.2, 2.4, -0.3])
+sets, w = few.sets(best, z)
+failed = np.array([few.objective(t) for t in sets]) == 1e10
+low, high = few.limits()
+assert np.linalg.eigvalsh(few.curvature(best))[0] < 0.24 and w.max() > 0.26 and 0 < failed.sum() < 8
+assert ((sets == low) | (sets == high)).any() and w[failed].max() == 0
+mean, cov = zip(*[few.posterior(t, new) for t in sets[~failed]])
+M = w[~failed] @ np.array(mean)
+S2 = w[~failed] @ (np.array([np.diag(c) for c in cov]) + (np.array(mean) - M) ** 2)
+F = list(few.factors.values())
+out["Awkward"] = dict(
+    Name=few.name, FactorNames=list(few.factors), Types=[f[0] for f in F], Bounds=[list(f[1:]) for f in F], Labels=[],
+    Runs=number(few.runs), Y=number(few.y), Blocks=few.blocks.tolist(), SameBlock=number(few.same),
+    Best=number(best), Normals=number(z), Sets=number(sets), Weights=number(w), Failed=failed.astype(int).tolist(),
+    New=number(new), Mean=number(few.center + few.scale * M), SD=number(few.scale * np.sqrt(S2)))
+print(few.name, "weights", w.round(3), "failed", np.flatnonzero(failed) + 1)
 
 distance = []
 for m, s, t in [(1.0, 0.5, 1.0), (1.0, 0.5, 1.4), (-2.0, 1.5, 0.3), (5.0, 0.01, 4.0), (0.0, 3.0, -0.5)]:

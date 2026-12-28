@@ -54,7 +54,8 @@ function region = goalRegion(models, options)
     %                      one page per response. NaN where the parts of a
     %                      mixture cannot be blended, and in Lower and Upper
     %                      when the model has no runs left to estimate its
-    %                      scatter
+    %                      scatter, or when all results of the response in a
+    %                      GaussianProcessModel are the same
     %       Met          - does each response keep its limits? One page per
     %                      response; false where Feasible is false
     %       AllMet       - do all of them?
@@ -153,8 +154,9 @@ function region = goalRegion(models, options)
     interval = string(options.Require) == "interval";
     if interval && ~all(fitted.HasRange(limited))
         error('patworks:doe:GoalSettings', ...
-            ['This fit has no runs left to judge its scatter, so the range of a new run is ' ...
-            'not defined. Use Require="prediction", or add runs.']);
+            ['The range of a new run is not defined for response %d: the model has no runs ' ...
+            'left to judge its scatter, or all results of this response are the same. Use ' ...
+            'Require="prediction", or add runs.'], find(limited & ~fitted.HasRange, 1));
     end
     constraint = patworks.doe.internal.planConstraint(options.Plan, options.ConstraintFcn, schema);
 

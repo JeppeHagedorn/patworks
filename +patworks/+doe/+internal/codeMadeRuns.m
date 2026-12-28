@@ -12,7 +12,8 @@ function [coded, inside] = codeMadeRuns(schema, runs)
     %   within 0.01. A part is never below 0 or above 1.
     %
     %   [CODED, INSIDE] = codeMadeRuns(...) also tells per run (logical column)
-    %   whether it keeps the bounds and sums as FactorSchema.encode asks for.
+    %   whether FactorSchema.encode accepts it: it keeps the bounds and sums, up
+    %   to the same rounding. A part computed as 1 - 0.7 is not outside [0 0.3].
     %   Only such a run can be the start of a search or a suggestion.
     %
     %   Errors, as in encode: patworks:doe:FactorNames, patworks:doe:FactorLevel,
@@ -47,21 +48,25 @@ function [coded, inside] = codeMadeRuns(schema, runs)
         slack = 0.1*(high - low);
         isMixture = schema.Types(k) == "mixture";
         allowed = [low - slack, high + slack];
-        if isMixture, allowed = [max(allowed(1), 0), min(allowed(2), 1)]; end
-        rounding = 1e-12*(high - low);
+        tolerance = 8*min(max(eps(abs([low high]))), eps(high - low));   % as encode
+        if isMixture
+            allowed = [max(allowed(1), 0), min(allowed(2), 1)];
+            tolerance = 1e-12;
+        end
+        rounding = tolerance + 1e-12*(high - low);
         if ~isnumeric(value) || ~isreal(value) || size(value, 2) ~= 1 || ...
                 ~all(value >= allowed(1) - rounding & value <= allowed(2) + rounding)
             error('patworks:doe:FactorBounds', ...
-                ['%s needs finite numbers from %g to %g. Runs that were made may lie outside ' ...
-                'by a tenth of this range, not more.'], name, low, high);
+                ['%s needs finite numbers from %g to %g. A run that was made may lie outside ' ...
+                'its bounds, %g and %g, by a tenth of the range, but a part of a mixture never ' ...
+                'below 0 or above 1.'], name, allowed(1), allowed(2), low, high);
         end
+        inside = inside & value >= low - tolerance & value <= high + tolerance;
         value = double(value);
         if isMixture
             coded(:, k) = value;
-            inside = inside & value >= low & value <= high;
         else
             coded(:, k) = 2*(value - low)/(high - low) - 1;
-            inside = inside & abs(coded(:, k)) <= 1;
         end
     end
     isPart = schema.Types == "mixture";

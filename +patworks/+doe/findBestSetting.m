@@ -45,7 +45,8 @@ function best = findBestSetting(models, options)
     %       Predicted       - prediction per response at Setting
     %       Lower, Upper    - range of one new run there, for every response by
     %                         itself; NaN when the model has no runs left to
-    %                         estimate its scatter
+    %                         estimate its scatter, or when all results of the
+    %                         response in a GaussianProcessModel are the same
     %       LimitsMet       - per response: is the prediction inside its limits?
     %       RangeInside     - per response: is the whole range of a new run
     %                         inside them? False when there is no range; both
@@ -192,8 +193,9 @@ function best = findBestSetting(models, options)
     goals.Interval = string(options.Require) == "interval";
     if goals.Interval && ~all(fitted.HasRange(goals.Limited))
         error('patworks:doe:GoalSettings', ...
-            ['This fit has no runs left to judge its scatter, so the range of a new run is ' ...
-            'not defined. Use Require="prediction", or add runs.']);
+            ['The range of a new run is not defined for response %d: the model has no runs ' ...
+            'left to judge its scatter, or all results of this response are the same. Use ' ...
+            'Require="prediction", or add runs.'], find(goals.Limited & ~fitted.HasRange, 1));
     end
     step = patworks.doe.internal.roundingStep(schema, options.Step);
     constraint = patworks.doe.internal.planConstraint(options.Plan, options.ConstraintFcn, schema);
@@ -400,8 +402,9 @@ function text = scopeOf(goals, kept, allInside, rangeKnown)
             "equally far inside the limits. This is one of them.";
     end
     if ~rangeKnown
-        text = text + " The fit has no runs left to judge its scatter, so how far a " + ...
-            "new run may fall from the prediction is not known.";
+        text = text + " The model has no runs left to judge its scatter, or all results of a " + ...
+            "response are the same, so how far a new run may fall from the prediction " + ...
+            "is not known.";
     elseif ~allInside
         text = text + " A new run there can miss a limit: its range crosses at least one.";
     end

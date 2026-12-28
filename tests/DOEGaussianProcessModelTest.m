@@ -48,6 +48,40 @@ classdef DOEGaussianProcessModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(sets, item.Sets, AbsTol=1e-6);
             testCase.verifyEqual(weight, item.Weights, AbsTol=1e-6);
         end
+        function parameterSetsWhenEveryRuleActs(testCase)
+            % A curvature below 0.25, sets on a bound, weights cut at 0.25 and
+            % two sets without a Cholesky factor. The covariance is impossible:
+            % run 1 shares its block with 2, and 2 with 3, but 1 not with 3.
+            item = testCase.Reference.Awkward;
+            data = objectiveData(item);
+            data.SameBlock = item.SameBlock;
+            failed = item.Failed == 1;
+            [sets, weight] = patworks.doe.internal.processSets(item.Best, data, item.Normals);
+            testCase.verifyEqual(sets, item.Sets, AbsTol=1e-6);
+            testCase.verifyEqual(weight, item.Weights, AbsTol=1e-6);
+            testCase.verifyEqual(weight(failed), zeros(nnz(failed), 1));
+            testCase.verifyEqual(nnz(failed), 2);
+            toBound = min(abs(sets - data.Layout.Low.'), abs(sets - data.Layout.High.'));
+            testCase.verifyEqual(nnz(toBound < 1e-12), 8);
+            % Before the last scaling no weight is above 0.25.
+            testCase.verifyGreaterThan(max(weight), 0.25);
+            for k = reshape(find(failed), 1, [])
+                [value, gradient] = patworks.doe.internal.processObjective(item.Sets(k, :).', data);
+                testCase.verifyEqual(value, 1e10);
+                testCase.verifyEqual(gradient, zeros(5, 1));
+            end
+
+            % The sets without a factor stay out of the predictions.
+            fit = modelOf(item).Processes;
+            fit.Block = triu(1 - item.SameBlock(fit.Order, fit.Order));
+            testCase.assertEqual(double(fit.Block == fit.Block.'), item.SameBlock(fit.Order, fit.Order));
+            fit = patworks.doe.internal.processFactors(fit, item.Sets, item.Weights);
+            testCase.verifyEqual(fit.InverseRoot(:, :, failed), zeros(6, 6, 2));
+            [unit, labels] = coordinatesOf(item, item.New);
+            [average, deviation] = patworks.doe.internal.processPrediction(fit, unit, labels, 0);
+            testCase.verifyEqual(average, item.Mean, AbsTol=1e-8*fit.Scale);
+            testCase.verifyEqual(deviation, item.SD, AbsTol=1e-8*fit.Scale);
+        end
         function fitReachesTheReference(testCase, Case)
             item = testCase.Reference.Cases(Case);
             fit = modelOf(item).Processes;
@@ -484,6 +518,40 @@ classdef DOEGaussianProcessModelTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.doe.internal.codeMadeRuns(schema, runs(:, 1:2)), ...
                 'patworks:doe:FactorNames');
         end
+        function insideMeansThatEncodeAcceptsTheRun(testCase)
+            % A part computed as the rest, 1 - 0.7, is above 0.3 by rounding.
+            schema = patworks.doe.FactorSchema(["T", "A", "B"], ...
+                Types=["continuous", "mixture", "mixture"], Bounds=[0 0.3; 0 0.3; 0.7 1]);
+            a = [1 - 0.7; 0.3 + 1e-9; 0.3 + 4e-11; 0.1; 0.1; 0.1; -5e-13; 0.1];
+            b = [0.7; 0.7; 0.7; 0.9; 0.9; 0.9; 1; 0.9 + 1e-9];
+            t = [0.1; 0.1; 0.1; 1 - 0.7; 0.3 + 1e-12; -1e-18; 0.1; 0.1];
+            runs = table(t, a, b, VariableNames=["T", "A", "B"]);
+            accepted = true(8, 1);
+            for k = 1:8
+                try
+                    schema.encode(runs(k, :));
+                catch exception
+                    testCase.verifySubstring(exception.identifier, 'patworks:doe:');
+                    accepted(k) = false;
+                end
+            end
+            testCase.verifyGreaterThan(runs{1, "A"}, 0.3);
+            testCase.verifyGreaterThan(runs{4, "T"}, 0.3);
+            testCase.verifyEqual(accepted, logical([1; 0; 0; 1; 0; 1; 1; 0]));
+            [~, inside] = patworks.doe.internal.codeMadeRuns(schema, runs);
+            testCase.verifyEqual(inside, accepted);
+        end
+        function refusalNamesTheAcceptedRange(testCase)
+            % A part ends at 0 and at 1, not a tenth of its range farther.
+            schema = patworks.doe.FactorSchema(["T", "A", "B"], ...
+                Types=["continuous", "mixture", "mixture"], Bounds=[40 80; 0 0.6; 0.4 1]);
+            blend = table(60, -0.01, 1.01, VariableNames=["T", "A", "B"]);
+            testCase.verifySubstring(messageOf(@() patworks.doe.internal.codeMadeRuns(schema, blend)), ...
+                'A needs finite numbers from 0 to 0.66.');
+            hot = table(85, 0.5, 0.5, VariableNames=["T", "A", "B"]);
+            testCase.verifySubstring(messageOf(@() patworks.doe.internal.codeMadeRuns(schema, hot)), ...
+                'T needs finite numbers from 36 to 84.');
+        end
 
         % --- The functions that take a model --------------------------------
         function bestSettingOfASmoothPeak(testCase)
@@ -548,6 +616,17 @@ classdef DOEGaussianProcessModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(best.ResponseRange(2), 0);
             testCase.verifyError(@() patworks.doe.findBestSetting(model, Goals=["maximize", "limit"], ...
                 Limits=[-Inf Inf; -Inf 3], Require="interval"), 'patworks:doe:GoalSettings');
+            % The reason is the constant response and not a lack of runs.
+            testCase.verifySubstring(messageOf(@() patworks.doe.findBestSetting(model, ...
+                Goals=["maximize", "limit"], Limits=[-Inf Inf; -Inf 3], Require="interval")), ...
+                'all results of this response are the same');
+            testCase.verifySubstring(messageOf(@() patworks.doe.goalRegion(model, ...
+                Limits=[-Inf Inf; -Inf 3], Require="interval")), 'not defined for response 2');
+            alone = patworks.doe.GaussianProcessModel(model.Schema, runs, repmat(2, height(runs), 1));
+            best = patworks.doe.findBestSetting(alone, Goals="limit", Limits=[-Inf 3]);
+            testCase.verifyTrue(best.AllLimitsMet);
+            testCase.verifyEqual([best.Predicted, best.Lower, best.Upper], [2 NaN NaN]);
+            testCase.verifySubstring(char(best.Scope), 'all results of a response are the same');
         end
         function scoreOfValuesIsTheScoreOfASetting(testCase)
             model = peakModel();
@@ -659,6 +738,16 @@ end
 function fit = referenceFit(item)
     % The fit of the class, with the parameter sets of the reference.
     fit = patworks.doe.internal.processFactors(modelOf(item).Processes, item.Sets, item.Weights);
+end
+
+function text = messageOf(call)
+    % The text of the error that CALL raises; empty when there is none.
+    text = '';
+    try
+        call();
+    catch exception
+        text = exception.message;
+    end
 end
 
 function [scale, average, total, noise, shift] = directPrediction(model, new)
