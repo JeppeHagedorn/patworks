@@ -230,7 +230,7 @@ function [settings, result] = newSettings(schema, runs)
             result.StopChance = runs.Stop.Chance;
         end
         result.HasOldRuns = ~isempty(result.Model) || ...
-            isfield(runs, 'Progress') && ~isempty(runs.Progress);
+            isfield(runs, 'NumOldRuns') && runs.NumOldRuns > 0;
         if isfield(runs, 'Status'), status = string(runs.Status); end
     elseif ~istable(runs)
         error('patworks:doe:AddedRuns', ...

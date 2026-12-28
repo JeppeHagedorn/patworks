@@ -1,4 +1,4 @@
-function [draws, sets] = processDraws(fit, unit, labels, numDraws, seed)
+function [draws, sets, extra] = processDraws(fit, unit, labels, numDraws, seed, sets)
     %processDraws - Joint draws of the true response at several settings
     %   [DRAWS, SETS] = processDraws(FIT, UNIT, LABELS, NUMDRAWS, SEED) draws
     %   the true response of FIT (see fitProcess) NUMDRAWS times at all settings
@@ -11,12 +11,19 @@ function [draws, sets] = processDraws(fit, unit, labels, numDraws, seed)
     %   on the diagonal. Give every response its own seed. A constant response
     %   gives its value in all draws.
     %
+    %   [DRAWS, SETS, EXTRA] = processDraws(..., SEED, SETS) takes the parameter
+    %   set of every draw as given (NUMDRAWS-by-1) instead of dealing them out.
+    %   EXTRA holds per parameter set the variance that was added on the diagonal
+    %   for the Cholesky factor, in squared response units; NaN for a set without
+    %   draws and for a constant response.
+    %
     %   One covariance of settings-by-settings is held at a time, but the
     %   factors of all sets need settings-by-runs-by-sets numbers.
     %
-    %   See also processMoments, processCovariance, fixedNormals
+    %   See also processMoments, processCovariance, conditionOnDraws, fixedNormals
     number = size(unit, 1);
-    sets = patworks.doe.internal.dealSets(fit.Weight, numDraws, seed);
+    if nargin < 6, sets = patworks.doe.internal.dealSets(fit.Weight, numDraws, seed); end
+    extra = NaN(numel(fit.Weight), 1);
     if fit.IsConstant
         draws = repmat(fit.Center, numDraws, number);
         return
@@ -26,11 +33,11 @@ function [draws, sets] = processDraws(fit, unit, labels, numDraws, seed)
     for k = reshape(unique(sets), 1, [])
         covariance = patworks.doe.internal.processCovariance(fit, basis, basis, k);
         covariance = (covariance + covariance.')/2;
-        extra = 1e-7*mean(diag(covariance)) + 1e-10*fit.Scale^2;
-        [R, failed] = chol(covariance + extra*eye(number));
+        extra(k) = 1e-7*mean(diag(covariance)) + 1e-10*fit.Scale^2;
+        [R, failed] = chol(covariance + extra(k)*eye(number));
         while failed                             % rounding with many close settings
-            extra = 10*extra;
-            [R, failed] = chol(covariance + extra*eye(number));
+            extra(k) = 10*extra(k);
+            [R, failed] = chol(covariance + extra(k)*eye(number));
         end
         rows = sets == k;
         draws(rows, :) = average(:, k).' + draws(rows, :)*R;
