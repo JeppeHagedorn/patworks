@@ -4,6 +4,7 @@ function probeLegend(part, parts)
     %   prints those whose size changes.
     states = appGalleryStates();
     states = states([states.Kind] == "app");
+    states = reshape(states, 1, []);
     for state = states(part:parts:end)
         try
             app = state.Build(state.Data(), [80 60 1024 768]); %#ok<NASGU>
