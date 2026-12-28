@@ -94,6 +94,29 @@ classdef NestedPipelineTest < matlab.unittest.TestCase
             testCase.verifyEqual(nested.YScores, flat.YScores, AbsTol=1e-12);
         end
 
+        function selectorsKeepTheSameVariables(testCase)
+            % VIP and selectivity ratio read the final PLS, which saw 80 channels.
+            [~, ~, steps] = patworks.internal.unnestModel(testCase.Flat);
+            X = testCase.Calibration.X;
+            for k = 1:numel(steps)
+                X = transform(steps{k}, X);
+            end
+            [~, other] = fittedPair(testCase.Calibration, patworks.decomposition.PCA(NumComponents=2));
+            unfitted = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.Pipeline({savGol(), patworks.regression.PLS(NumComponents=2)})});
+            for selector = {@patworks.featureSelection.VIPSelector, @patworks.featureSelection.SRSelector}
+                make = selector{1};
+                name = func2str(make);
+                flat = fit(make(testCase.Flat), X);
+                nested = fit(make(testCase.Nested), X);
+                testCase.verifyClass(nested.Estimator, 'patworks.regression.PLS');
+                testCase.verifyEqual(nested.FeatureScores, flat.FeatureScores, name, 'RelTol', 1e-9);
+                testCase.verifyEqual(nested.SupportMask, flat.SupportMask, name);
+                testCase.verifyError(@() make(other), 'patworks:featureSelection:InvalidModel', name);
+                testCase.verifyError(@() make(unfitted), 'patworks:estimator:NotFitted', name);
+            end
+        end
+
         function storedResponsesAreReadForTheFinalModel(testCase)
             % A SpectralData with more responses than the model has: they are
             % left out by diagnostics, and score asks for responses.
