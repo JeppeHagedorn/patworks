@@ -1,7 +1,7 @@
 function report = benchmarkSuggestRuns(options)
     %benchmarkSuggestRuns - Time suggestRuns and judge the settings that it finds
     %   REPORT = benchmarkSuggestRuns() makes simulated experiments on seven
-    %   kinds of invented surface: the runs of suggestRuns, one at a time, with
+    %   kinds of invented surface: the runs of suggestRuns, in rounds, with
     %   results that scatter, and at the end the setting it recommends. The true
     %   quality of that setting is compared with what the Python code of the
     %   simulation study reached on the same surfaces with the same scatter. It
@@ -21,12 +21,27 @@ function report = benchmarkSuggestRuns(options)
     %                  the surface: 0.05, 0.15 or both (default both)
     %       Seeds    - whole numbers from 1 to 20, one experiment each (default
     %                  1:20)
+    %       NumRuns  - runs per round after the first ones (default 1). The last
+    %                  round has what is left of the runs. The reference values
+    %                  were made with one run per round
+    %       GapRun   - option of suggestRuns (default true). It counts in rounds
+    %                  of 3 or more on the surfaces to maximize without a
+    %                  limit: "quadratic", "skewed", "twoPeaks", "category" and
+    %                  "mixture"
+    %
+    %   To see what the gap run does, call this twice, with NumRuns=3 and GapRun
+    %   true and false: surfaces, scatter and first runs are the same, so the
+    %   rows of the two reports are pairs.
     %
     %   REPORT is a table with one row per experiment: Problem, Noise, Seed,
     %   Shortfall and Reference (% of the range of the surface between the true
     %   value at the recommended setting and the best one, or the target),
-    %   OverLimit (% of the range by which the true value breaks the limit) and
-    %   Seconds.
+    %   OverLimit (% of the range by which the true value breaks the limit),
+    %   StoppedAt (number of runs when suggestRuns first said that stopping is
+    %   reasonable, with a worthwhile gain of 10 % of the range; NaN when it did
+    %   not before the last round), StopShortfall (shortfall of the setting
+    %   recommended then; the stop was false if it is above 10) and Seconds. The
+    %   experiment goes on after such advice.
     %
     %   Surfaces: "quadratic", "limit" and "target" are second-order surfaces,
     %   the second with a limit on another response that 40 % of the region
@@ -39,6 +54,10 @@ function report = benchmarkSuggestRuns(options)
     %   Example:
     %       benchmarkSuggestRuns(Part="speed");
     %       benchmarkSuggestRuns(Part="quality", Problems="twoPeaks", Seeds=1:2);
+    %       with = benchmarkSuggestRuns(Part="quality", Problems="twoPeaks", NumRuns=3);
+    %       without = benchmarkSuggestRuns(Part="quality", Problems="twoPeaks", ...
+    %           NumRuns=3, GapRun=false);
+    %       mean(with.Shortfall - without.Shortfall)
     %
     %   See also patworks.doe.suggestRuns
     arguments
@@ -48,6 +67,8 @@ function report = benchmarkSuggestRuns(options)
             "twoPeaks", "category", "mixture", "limit", "target"]
         options.Noise (1,:) double {mustBeMember(options.Noise, [0.05 0.15])} = [0.05 0.15]
         options.Seeds (1,:) double {mustBeInteger, mustBeInRange(options.Seeds, 1, 20)} = 1:20
+        options.NumRuns (1,1) double {mustBeInteger, mustBeInRange(options.NumRuns, 1, 10)} = 1
+        options.GapRun (1,1) logical = true
     end
     part = string(options.Part);
     if part ~= "quality", timeOneCall(); end
@@ -57,18 +78,22 @@ function report = benchmarkSuggestRuns(options)
     names = ["quadratic", "skewed", "twoPeaks", "category", "mixture", "limit", "target"];
     reference = referenceShortfall();
     rows = cell(0, 1);
+    fprintf('SUGGESTRUNS rounds of %d, GapRun %s\n', options.NumRuns, string(options.GapRun));
     for name = options.Problems
         number = find(names == name);
         for noise = options.Noise
             for seed = options.Seeds
                 started = tic;
-                [shortfall, overLimit] = experiment(problemOf(number, seed), noise);
+                [shortfall, overLimit, stoppedAt, stopShortfall] = experiment( ...
+                    problemOf(number, seed), noise, options.NumRuns, options.GapRun);
                 expected = reference(seed, 2*number - (noise < 0.1));
                 rows{end+1, 1} = table(name, noise, seed, shortfall, expected, overLimit, ...
-                    toc(started), VariableNames=["Problem", "Noise", "Seed", "Shortfall", ...
-                    "Reference", "OverLimit", "Seconds"]); %#ok<AGROW> hours of work each time
-                fprintf('SUGGESTRUNS run %s noise %g seed %d: shortfall %.1f, reference %.1f, over limit %.1f, %.0f s\n', ...
-                    name, noise, seed, shortfall, expected, overLimit, rows{end}.Seconds);
+                    stoppedAt, stopShortfall, toc(started), VariableNames=["Problem", "Noise", ...
+                    "Seed", "Shortfall", "Reference", "OverLimit", "StoppedAt", "StopShortfall", ...
+                    "Seconds"]); %#ok<AGROW> hours of work each time
+                fprintf(['SUGGESTRUNS run %s noise %g seed %d: shortfall %.1f, reference %.1f, over ' ...
+                    'limit %.1f, stopped at %g with shortfall %.1f, %.0f s\n'], name, noise, seed, ...
+                    shortfall, expected, overLimit, stoppedAt, stopShortfall, rows{end}.Seconds);
             end
         end
     end
@@ -86,6 +111,8 @@ function report = benchmarkSuggestRuns(options)
                 'difference %.2f (%.2f), %s; limit broken by more than 1 %%: %d\n'], name, noise, number, ...
                 mean(these.Shortfall), std(these.Shortfall)/sqrt(number), mean(these.Reference), ...
                 mean(apart), spread, verdict, nnz(these.OverLimit > 1));
+            fprintf('SUGGESTRUNS stops %s noise %g: %d of %d experiments, %d of them false\n', ...
+                name, noise, nnz(~isnan(these.StoppedAt)), number, nnz(these.StopShortfall > 10));
         end
     end
 end
@@ -135,18 +162,31 @@ function timeOneCall()
     end
 end
 
-function [shortfall, overLimit] = experiment(problem, noise)
-    % First runs, then one run at a time, all without shifts between days.
+function [shortfall, overLimit, stoppedAt, stopShortfall] = experiment(problem, noise, perRound, gapRun)
+    % First runs, then rounds, all without shifts between days. A plan remembers
+    % the round before, which the advice to stop needs.
     schema = problem.Schema;
-    ask = {'Goals', problem.Goals, 'Limits', problem.Limits, 'Targets', problem.Targets, 'Round', false};
-    first = patworks.doe.suggestRuns(schema, [], ask{:});
-    runs = first.Settings;
-    while height(runs) < problem.NumRuns
-        next = patworks.doe.suggestRuns(schema, resultsOf(problem, runs, noise), ask{:}, Runs=runs);
-        runs = [runs; next.Settings]; %#ok<AGROW> a few runs
+    ask = {'Goals', problem.Goals, 'Limits', problem.Limits, 'Targets', problem.Targets, ...
+        'Round', false, 'WorthwhileGain', 0.1, 'Blocks', "none", 'GapRun', gapRun, 'IgnoreAdvice', true};
+    plan = patworks.doe.addRuns(schema, patworks.doe.suggestRuns(schema, [], ask{:}));
+    stoppedAt = NaN;
+    stopShortfall = NaN;
+    while height(plan.PhysicalRuns) < problem.NumRuns
+        number = height(plan.PhysicalRuns);
+        next = patworks.doe.suggestRuns(plan, resultsOf(problem, plan.PhysicalRuns, noise), ask{:}, ...
+            NumRuns=min(perRound, problem.NumRuns - number));
+        if next.Stop.Advised && isnan(stoppedAt)
+            stoppedAt = number;
+            stopShortfall = shortfallAt(problem, next.Best.Setting);
+        end
+        plan = patworks.doe.addRuns(plan, next);
     end
-    last = patworks.doe.suggestRuns(schema, resultsOf(problem, runs, noise), ask{:}, Runs=runs, NumRuns=0);
-    u = numbersOf(schema, last.Best.Setting);
+    last = patworks.doe.suggestRuns(plan, resultsOf(problem, plan.PhysicalRuns, noise), ask{:}, NumRuns=0);
+    [shortfall, overLimit] = shortfallAt(problem, last.Best.Setting);
+end
+
+function [shortfall, overLimit] = shortfallAt(problem, setting)
+    u = numbersOf(problem.Schema, setting);
     overLimit = 0;
     if problem.Goals(1) == "target"
         shortfall = 100*abs(problem.Goal(u) - problem.Targets);
