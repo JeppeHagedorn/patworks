@@ -176,7 +176,13 @@ function best = findBestSetting(models, options)
     end
     fitted = patworks.doe.internal.responseModels(models, options.Confidence);
     schema = fitted.Schema;
-    goals = checkedGoals(options, fitted);
+    goals = patworks.doe.internal.goalSettings(options, fitted.NumResponses);
+    goals.Interval = string(options.Require) == "interval";
+    if goals.Interval && ~all(fitted.HasRange(goals.Limited))
+        error('patworks:doe:GoalSettings', ...
+            ['This fit has no runs left to judge its scatter, so the range of a new run is ' ...
+            'not defined. Use Require="prediction", or add runs.']);
+    end
     step = patworks.doe.internal.roundingStep(schema, options.Step);
     constraint = options.ConstraintFcn;
 
@@ -205,7 +211,7 @@ function best = findBestSetting(models, options)
         ends = [ends; found.Coded]; %#ok<AGROW> one row per goal
         numEvaluated = numEvaluated + found.NumEvaluated;
     end
-    goals = withScales(goals, bestAlone, worst, top);
+    goals = patworks.doe.internal.goalScales(goals, bestAlone, worst, top);
     goals.OutOfReach = limitsOutOfReach(fitted, goals, points, predicted);
     goals.Decide = any(goals.Rated);
     if ~goals.HasGoal
@@ -219,13 +225,14 @@ function best = findBestSetting(models, options)
     % The search keeps the limits a little more strictly than the result is
     % judged, so that the last digit of a prediction cannot undo what it found.
     found = patworks.doe.internal.directSearch(schema, ...
-        @(coded) goalScore(fitted, goals, coded, 1), [points; ends], ConstraintFcn=constraint);
+        @(coded) patworks.doe.internal.goalScore(fitted, goals, coded, 1), ...
+        [points; ends], ConstraintFcn=constraint);
     numEvaluated = numEvaluated + found.NumEvaluated;
     setting = found.Setting;
     coded = found.Coded;
     isRounded = false;
     if options.Round
-        [~, kept] = goalScore(fitted, goals, coded, 2);
+        [~, kept] = patworks.doe.internal.goalScore(fitted, goals, coded, 2);
         [roundRow, roundCoded, numTried] = patworks.doe.internal.roundSetting(schema, ...
             coded, step, @(trials) scoreIfKept(fitted, goals, trials, kept), constraint);
         numEvaluated = numEvaluated + numTried;
@@ -239,7 +246,7 @@ function best = findBestSetting(models, options)
     % The search left out the limits that no setting keeps; the result does not.
     judged = goals;
     judged.OutOfReach(:) = false;
-    [score, ~, desirability] = goalScore(fitted, judged, coded, 4);
+    [score, ~, desirability] = patworks.doe.internal.goalScore(fitted, judged, coded, 4);
     [predicted, lower, upper] = publicPrediction(fitted, setting);
     tolerance = 4*fitted.Tolerance;
     limitsMet = patworks.doe.internal.limitViolation( ...
@@ -263,94 +270,6 @@ function best = findBestSetting(models, options)
         all(fitted.HasRange(goals.Kind ~= "none"))));
 end
 
-function goals = checkedGoals(options, fitted)
-    number = fitted.NumResponses;
-    known = ["maximize", "minimize", "target", "limit", "none"];
-    kind = options.Goals;
-    if ~(ischar(kind) || isstring(kind) || iscellstr(kind)) || isempty(kind)
-        error('patworks:doe:GoalSettings', ...
-            'Give Goals: "%s" for every response.', strjoin(known, """, """));
-    end
-    kind = reshape(string(kind), 1, []);
-    if isscalar(kind), kind = repmat(kind, 1, number); end
-    if numel(kind) ~= number || any(ismissing(kind)) || ~all(ismember(kind, known))
-        error('patworks:doe:GoalSettings', ...
-            'Goals needs one of "%s" for every response (%d).', strjoin(known, """, """), number);
-    end
-    limits = patworks.doe.internal.responseLimits(options.Limits, number);
-    limited = any(isfinite(limits), 2).';
-    if all(kind == "none")
-        error('patworks:doe:GoalSettings', 'Give at least one goal or limit.');
-    end
-    wrong = find(kind == "none" & limited, 1);
-    if ~isempty(wrong)
-        error('patworks:doe:GoalSettings', ...
-            'Response %d has the goal "none" but also limits. Use "limit" to keep them.', wrong);
-    end
-    wrong = find(kind == "limit" & ~limited, 1);
-    if ~isempty(wrong)
-        error('patworks:doe:GoalSettings', ...
-            'Response %d has the goal "limit" but no limit. Give one in Limits, or use "none".', wrong);
-    end
-    targets = onePerResponse(options.Targets, NaN(1, number), "Targets");
-    needed = kind == "target";
-    inside = isfinite(targets) & targets > limits(:, 1).' & targets < limits(:, 2).';
-    wrong = find(needed & ~inside, 1);
-    if ~isempty(wrong)
-        error('patworks:doe:GoalSettings', ...
-            'Response %d needs a finite value in Targets, strictly inside its limits.', wrong);
-    end
-    importance = onePerResponse(options.Importance, ones(1, number), "Importance");
-    if any(~isfinite(importance) | importance <= 0)
-        error('patworks:doe:GoalSettings', 'Importance must be finite and positive.');
-    end
-    interval = string(options.Require) == "interval";
-    if interval && ~all(fitted.HasRange(limited))
-        error('patworks:doe:GoalSettings', ...
-            ['This fit has no runs left to judge its scatter, so the range of a new run is ' ...
-            'not defined. Use Require="prediction", or add runs.']);
-    end
-    goals = struct('Kind', kind, 'Limits', limits, 'Limited', limited, 'Targets', targets, ...
-        'Importance', importance, 'Interval', interval, ...
-        'HasGoal', any(ismember(kind, ["maximize", "minimize", "target"])), ...
-        'Range', NaN(1, number), 'Ends', NaN(number, 2), 'Rated', false(1, number), ...
-        'InErrors', false, 'OutOfReach', false(1, number), 'Decide', true);
-end
-
-function values = onePerResponse(values, default, name)
-    if isnumeric(values) && isempty(values)
-        values = default;
-        return
-    end
-    if ~isnumeric(values) || ~isreal(values) || ~isvector(values) || numel(values) ~= numel(default)
-        error('patworks:doe:GoalSettings', ...
-            '%s needs one number per response (%d).', name, numel(default));
-    end
-    values = reshape(double(values), 1, []);
-end
-
-function goals = withScales(goals, bestAlone, worst, top)
-    % The two ends of the desirability of every response with a goal.
-    for k = find(ismember(goals.Kind, ["maximize", "minimize", "target"]))
-        low = goals.Limits(k, 1);
-        high = goals.Limits(k, 2);
-        switch goals.Kind(k)
-            case "maximize"
-                if isinf(low), low = worst(k); end
-                if isinf(high), high = bestAlone(k); end
-            case "minimize"
-                if isinf(low), low = bestAlone(k); end
-                if isinf(high), high = top(k); end
-            otherwise
-                if isinf(low), low = min(worst(k), goals.Targets(k) - goals.Range(k)); end
-                if isinf(high), high = max(top(k), goals.Targets(k) + goals.Range(k)); end
-        end
-        goals.Rated(k) = goals.Range(k) > 0 && ...
-            high - low > 1e-10*max(abs([low high goals.Range(k)]));
-        if goals.Rated(k), goals.Ends(k, :) = [low high]; end
-    end
-end
-
 function lost = limitsOutOfReach(fitted, goals, points, predicted)
     % Responses that are the same everywhere and break a limit at every point.
     % Their violation would hide the other limits and the goals in the search.
@@ -363,59 +282,9 @@ function lost = limitsOutOfReach(fitted, goals, points, predicted)
     lost = goals.Range == 0 & all(violation > 0, 1);
 end
 
-function [score, kept, desirability] = goalScore(fitted, goals, coded, strictness)
-    % Score of coded settings, which limits each of them keeps, and the
-    % desirability (0 where a limit is broken, NaN when no goal can be rated).
-    % The limits in goals.OutOfReach do not count in the score.
-    needRange = goals.Interval || ~goals.HasGoal;
-    if needRange
-        [predicted, low, high, deviation] = ...
-            patworks.doe.internal.predictResponses(fitted, coded);
-    else
-        predicted = patworks.doe.internal.predictResponses(fitted, coded);
-    end
-    if ~goals.Interval
-        low = predicted;
-        high = predicted;
-    end
-    violation = patworks.doe.internal.limitViolation( ...
-        low, high, goals.Limits, strictness*fitted.Tolerance);
-    kept = violation <= 0;
-    share = violation./goals.Range;
-    share(:, goals.Range == 0) = 1;
-    share(kept) = 0;
-    share(:, goals.OutOfReach) = 0;
-    largest = max(share, [], 2);
-
-    if goals.HasGoal
-        score = ones(size(coded, 1), 1);
-        desirability = NaN(size(coded, 1), 1);
-        rated = goals.Rated;
-        if any(rated)
-            score = patworks.doe.desirability(predicted(:, rated), Goals=goals.Kind(rated), ...
-                Bounds=goals.Ends(rated, :), Targets=goals.Targets(rated), ...
-                Importance=goals.Importance(rated));
-            desirability = score;
-        end
-        desirability(largest > 0) = 0;
-    else
-        varied = goals.Limited & goals.Range > 0;
-        distance = min(predicted - goals.Limits(:, 1).', goals.Limits(:, 2).' - predicted);
-        if goals.InErrors
-            distance = distance(:, varied)./deviation(:, varied);
-        else
-            distance = distance(:, varied)./goals.Range(varied);
-        end
-        score = min([distance, Inf(size(coded, 1), 1)], [], 2);
-        score(isinf(score)) = 0;                 % no limited response varies
-        desirability = NaN(size(coded, 1), 1);
-    end
-    score(largest > 0) = -largest(largest > 0);
-end
-
 function score = scoreIfKept(fitted, goals, coded, needed)
     % As goalScore, but a setting that loses one of the limits NEEDED is out.
-    [score, kept] = goalScore(fitted, goals, coded, 2);
+    [score, kept] = patworks.doe.internal.goalScore(fitted, goals, coded, 2);
     score(any(needed & ~kept, 2)) = -Inf;
 end
 
