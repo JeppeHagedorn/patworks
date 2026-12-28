@@ -456,7 +456,455 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
             progress = patworks.doe.internal.runProgress(ids, round, order, NaN(6, 2), goals);
             testCase.verifyEqual(height(progress), 0);
         end
+
+        % --- Advice to stop -------------------------------------------------
+        function stopNeedsTwoRoundsWithResults(testCase)
+            [question, goals, facts] = stopQuestion();
+            [advised, previous, whyNot] = patworks.doe.internal.stopAdvice(0.97, question, goals, 3, facts);
+            testCase.verifyEqual({advised, previous, whyNot}, {true, 0.96, ""});
+            % Below 0.95 in one of the two rounds, or no chance at all.
+            for chance = [0.9492 NaN]
+                testCase.verifyFalse(patworks.doe.internal.stopAdvice(chance, question, goals, 3, facts));
+                low = facts;
+                low.History(2).StopChance = chance;
+                testCase.verifyFalse(patworks.doe.internal.stopAdvice(0.97, question, goals, 3, low));
+            end
+            % Confirmation runs and runs of one's own do not reset the count.
+            more = facts;
+            for type = ["confirmation", "added"]
+                more.History(end+1) = struct('Type', type, 'RoundNumber', numel(more.History) + 1, ...
+                    'Question', [], 'StopChance', NaN);
+            end
+            more.ResultRounds = 1:4;
+            [advised, previous] = patworks.doe.internal.stopAdvice(0.97, question, goals, 3, more);
+            testCase.verifyEqual({advised, previous}, {true, 0.96});
+            % No result since that chance was computed: it is the same round.
+            [advised, previous] = patworks.doe.internal.stopAdvice(0.97, question, goals, 3, ...
+                setfield(facts, 'ResultRounds', 1));
+            testCase.verifyEqual({advised, previous}, {false, NaN});
+            % A plan without a suggested round.
+            [advised, previous] = patworks.doe.internal.stopAdvice(0.97, question, goals, 3, ...
+                setfield(facts, 'History', []));
+            testCase.verifyEqual({advised, previous}, {false, NaN});
+        end
+        function anotherQuestionStartsAnew(testCase)
+            [question, goals, facts] = stopQuestion();
+            changes = {'WorthwhileGain', [2 NaN]; 'Limits', [-Inf Inf; -Inf 1.4]; ...
+                'Goals', ["minimize", "limit"]; 'LimitChance', 0.9; 'Condition', "@(t)t.pH>5"};
+            for row = 1:height(changes)
+                other = question;
+                other.(changes{row, 1}) = changes{row, 2};
+                [advised, previous] = patworks.doe.internal.stopAdvice(0.97, other, goals, 3, facts);
+                testCase.verifyEqual({advised, previous}, {false, NaN}, changes{row, 1});
+            end
+        end
+        function whatSpeaksAgainstStopping(testCase)
+            [question, goals, facts] = stopQuestion();
+            changes = {'IsWaiting', true; 'LimitsMet', false; 'IsTrusted', false; ...
+                'Confirmed', "differs"; 'Confirmed', "limit"};
+            for row = 1:height(changes)
+                [advised, previous, whyNot] = patworks.doe.internal.stopAdvice(0.97, question, goals, 3, ...
+                    setfield(facts, changes{row, :}));
+                testCase.verifyEqual({advised, previous, whyNot}, {false, 0.96, ""}, changes{row, 1});
+            end
+            testCase.verifyTrue(patworks.doe.internal.stopAdvice(0.97, question, goals, 3, ...
+                setfield(facts, 'Confirmed', "agrees")));
+        end
+        function questionsWithoutAdvice(testCase)
+            [question, goals, facts] = stopQuestion();
+            % Without a gain there is never a stop.
+            [advised, ~, whyNot] = patworks.doe.internal.stopAdvice(1, question, goals, 3, ...
+                setfield(facts, 'GainIsGiven', false));
+            testCase.verifyFalse(advised);
+            testCase.verifySubstring(whyNot, "set WorthwhileGain");
+            [advised, ~, whyNot] = patworks.doe.internal.stopAdvice(1, question, goals, 3, ...
+                setfield(facts, 'HasPlan', false));
+            testCase.verifyFalse(advised);
+            testCase.verifySubstring(whyNot, "addRuns");
+            % Only what was tested.
+            free = [-Inf Inf];
+            cases = {["maximize", "limit"], [free; 0 1], 4, "more than 3 factors with limits"
+                "maximize", [0 1], 4, "more than 3 factors with limits"
+                "maximize", free, 7, "more than 6 factors"
+                ["maximize", "limit", "limit"], [free; 0 1; 0 1], 2, "several other responses"
+                ["maximize", "minimize"], [free; free], 2, "several goals"
+                "target", free, 2, "a target"
+                "limit", [0 1], 2, "limits only"};
+            for row = 1:height(cases)
+                kinds = cases{row, 1};
+                goals = goalsFor(kinds, cases{row, 2});
+                [advised, ~, whyNot] = patworks.doe.internal.stopAdvice( ...
+                    1, question, goals, cases{row, 3}, facts);
+                testCase.verifyFalse(advised, cases{row, 4});
+                testCase.verifySubstring(whyNot, cases{row, 4});
+            end
+            [~, ~, whyNot] = patworks.doe.internal.stopAdvice(1, question, goalsFor("minimize", free), 6, facts);
+            testCase.verifyEqual(whyNot, "");
+        end
+
+        % --- Texts ----------------------------------------------------------
+        function numbersInSentences(testCase)
+            valueText = @patworks.doe.internal.valueText;
+            testCase.verifyEqual(valueText(89.44, 2.9, "%"), "89.4 %");
+            testCase.verifyEqual(valueText([88.06 91], 2.94, "%"), "88.1 to 91.0 %");
+            testCase.verifyEqual(valueText([40.3 55.2], 14.9, ""), "40 to 55");
+            testCase.verifyEqual(valueText([-0.004 0.26], 0.264, "mg/L"), "0.00 to 0.26 mg/L");
+            testCase.verifyEqual(valueText(1.23456, NaN, "g"), "1.235 g");
+            testCase.verifyEqual(valueText(12345, 0, ""), "1.234e+04");
+            amountText = @patworks.doe.internal.amountText;
+            testCase.verifyEqual(amountText(1, "%", "Yield"), "1 percentage point of Yield");
+            testCase.verifyEqual(amountText(1.31, "%"), "1.31 percentage points");
+            testCase.verifyEqual(amountText(0.1, "mg/L", "Impurity"), "0.1 mg/L of Impurity");
+            testCase.verifyEqual(amountText(1, "", "Taste"), "1 in Taste");
+            testCase.verifyEqual(amountText(2500, "g"), "2500 g");
+            testCase.verifyEqual(amountText(1234.5, ""), "1234");
+        end
+        function adviceForTheFirstRuns(testCase)
+            facts = textFacts("start", "first", 8);
+            facts.NumOld = 0;
+            facts.HasPlan = false;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make these 8 first runs. They are spread evenly and do not use results yet.");
+            facts = textFacts("start", "first", 1);
+            facts.NumOld = 5;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make this run as well as the 5 that are there. At least 5 results are needed " + ...
+                "before results can guide the next runs. It lies far from the other runs and " + ...
+                "does not use results yet.");
+            facts = textFacts("start", "lost", 4);
+            facts.NumFailed = 4;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make these 4 runs in place of the failed ones. 4 runs failed. At least 5 " + ...
+                "results are needed before results can guide the next runs. If they failed for " + ...
+                "the same reason, change the ranges or the procedure first.");
+            facts.NumFailed = 1;
+            facts.NumSkipped = 2;
+            testCase.verifySubstring(patworks.doe.internal.suggestionText(facts), ...
+                "Make these 4 runs in place of those without a usable result (1 failed, 2 skipped).");
+            facts = textFacts("start", "equal", 3);
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Check the measurement of Yield first: all results are equal. If they are right, " + ...
+                "make these 3 runs. They are spread evenly, because equal results give no direction.");
+            facts.NumNew = 0;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Check the measurement of Yield first: all results are equal. Equal results give " + ...
+                "no direction for the next runs.");
+        end
+        function adviceToWait(testCase)
+            facts = textFacts("wait", "few", 0);
+            facts.Counts = [4 3];
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Add the missing results first. 3 of 8 runs have a usable result for Impurity; at " + ...
+                "least 5 are needed. If a run will not be made, write skipped in the column State " + ...
+                "of the sheet. If it was made but gave no result, write failed.");
+            facts = textFacts("wait", "round", 0);
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Add the results of the last round first. None of its 3 runs has a result yet. If " + ...
+                "you want more runs before that, set IgnoreAdvice=true.");
+            facts.LastRound = 1;
+            facts.NumNew = 2;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Add the results of the last round first. Its run has no result yet. The 2 runs " + ...
+                "are returned because IgnoreAdvice is true.");
+        end
+        function adviceToGoOn(testCase)
+            facts = textFacts("continue", "", 3);
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make these 3 runs, then add their results. The model gives a 41 % chance that " + ...
+                "Best, the setting recommended now, cannot be beaten by more than 1 percentage " + ...
+                "point of Yield. Run 1 is expected to gain 1.3 percentage points on average, " + ...
+                "counting a worse result as zero; a single run can also come out worse.");
+            facts.Stop.GainIsGiven = false;
+            facts.Stop.WorthwhileGain = [1.234 NaN];
+            facts.Stop.WhyNot = "For advice on when to stop, set WorthwhileGain: the smallest " + ...
+                "improvement that is worth more runs to you.";
+            facts.NumNew = 1;
+            facts.Gain = 0.001;
+            facts.Units(1) = "";
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make this run, then add its result. The model gives a 41 % chance that Best, the " + ...
+                "setting recommended now, cannot be beaten by more than 1.23 in Yield, the scatter " + ...
+                "of one run. This run is expected to gain next to nothing. For advice on when to " + ...
+                "stop, set WorthwhileGain: the smallest improvement that is worth more runs to you.");
+            % High for the first time.
+            facts = textFacts("continue", "", 3);
+            facts.Stop.Chance = 0.96;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make one more round of 3 runs, then add the results. The model gives a 96 % " + ...
+                "chance that Best, the setting recommended now, cannot be beaten by more than 1 " + ...
+                "percentage point of Yield. If the next round gives at least 95 % again, stopping " + ...
+                "is reasonable.");
+            % Judged only; a chance just below the level is not rounded up to it.
+            facts = textFacts("continue", "", 0);
+            facts.Stop.Chance = 0.9492;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "The model gives a 94 % chance that Best, the setting recommended now, cannot be " + ...
+                "beaten by more than 1 percentage point of Yield.");
+            % A target.
+            facts.Goals = goalsFor(["target", "limit"], [-Inf Inf; -Inf 1.2]);
+            facts.Stop.Chance = 1;
+            facts.Stop.WhyNot = "A stopping rule for a target has not been tested.";
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "The model gives a chance of more than 99 % that no setting is closer to the " + ...
+                "target than Best, the setting recommended now, by more than 1 percentage point of " + ...
+                "Yield. Decide yourself when to stop. A stopping rule for a target has not been tested.");
+            % Runs that are in no plan.
+            facts = textFacts("continue", "", 2);
+            facts.HasPlan = false;
+            facts.Stop.WhyNot = "Advice to stop needs two rounds.";
+            text = patworks.doe.internal.suggestionText(facts);
+            testCase.verifySubstring(text, ["Put the runs you have into a plan first: plan = " + ...
+                "addRuns(factors, runs). Then add these 2 runs to it: plan = addRuns(plan, next). Make"]);
+            testCase.verifyFalse(contains(text, "Advice to stop"));
+        end
+        function adviceForSeveralGoalsAndLimits(testCase)
+            facts = textFacts("continue", "", 3);
+            facts.Goals = goalsFor(["maximize", "minimize"], [-Inf Inf; -Inf Inf]);
+            facts.Stop.WorthwhileGain = [1 0.1];
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make these 3 runs, then add their results. Expected at run 1: Yield 89.0 %, " + ...
+                "Impurity 1.00 mg/L. Expected at Best, the setting recommended now: Yield 88.0 %, " + ...
+                "Impurity 1.10 mg/L. The model gives a 41 % chance that no setting is better " + ...
+                "overall and also better by more than 1 percentage point of Yield or 0.1 mg/L of " + ...
+                "Impurity. Compare these gains with the cost of a run and decide yourself when to " + ...
+                "stop; a stopping rule for several goals has not been tested.");
+            facts.Goals = goalsFor(["limit", "limit"], [80 Inf; -Inf 1.2]);
+            facts.Best.LimitChance = 0.93;
+            facts.NumNew = 1;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Decide whether these chances are enough for you. Best, the setting recommended " + ...
+                "now, keeps all limits with a chance of 93 % for the average of many runs and 62 " + ...
+                "% for one new run. If that is enough, confirm Best with 3 new runs. If not, make " + ...
+                "this run, expected to lie further inside the limits. For a product where every " + ...
+                "batch must pass, look at the 62 %.");
+            facts.Best.LimitsMet = false;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make this run, then add its result.");
+        end
+        function adviceToStop(testCase)
+            facts = textFacts("stop", "", 0);
+            facts.Goals = goalsFor("minimize", [-Inf Inf]);
+            facts.Names = "Impurity";
+            facts.Units = "mg/L";
+            facts.Stop.WorthwhileGain = 0.1;
+            facts.Stop.Chance = 0.97;
+            facts.Stop.Previous = 0.96;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Stopping is reasonable. Make 3 new runs at Best, the setting recommended now, and " + ...
+                "compare them with confirmRuns. The model gives a 97 % chance that Best cannot be " + ...
+                "beaten by more than 0.1 mg/L of Impurity; the round before it was 96 %. This is a " + ...
+                "judgement of the model, not a proof: in simulations about 1 in 10 such stops was " + ...
+                "wrong, nearly always because a second low point had been missed, and then by a " + ...
+                "lot. If a second low point is plausible, make a few runs far from Best before the " + ...
+                "3 new runs: addRuns takes a table with your own settings.");
+            facts = textFacts("stop", "", 2);
+            facts.Stop.Chance = 0.97;
+            facts.Stop.Previous = 0.96;
+            text = patworks.doe.internal.suggestionText(facts);
+            testCase.verifySubstring(text, "a second peak had been missed");
+            testCase.verifySubstring(text, "with confirmRuns. Check Impurity in these runs too: the " + ...
+                "chance that Best keeps its limit is 81 % for the average of many runs and 62 % for " + ...
+                "one run. If they break the limit, do not use Best; add the results and ask for the " + ...
+                "next runs. The model gives a 97 % chance");
+            testCase.verifySubstring(text, "The 2 runs are returned because IgnoreAdvice is true.");
+        end
+        function adviceAtTheEndOfTheBudget(testCase)
+            facts = textFacts("budget", "", 0);
+            facts.MaxRuns = 20;
+            facts.Stop.Chance = 0.71;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Confirm Best, the setting recommended now, with 3 new runs, beyond the 20 allowed. " + ...
+                "All 20 runs are used. The model gives a 71 % chance that Best cannot be beaten by " + ...
+                "more than 1 percentage point of Yield. To search further instead, raise MaxRuns.");
+            facts.Best.LimitsMet = false;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "All 20 runs are used. To search further, raise MaxRuns.");
+            facts.Stage = "waiting";
+            facts.Waiting = ["RUN-000019"; "RUN-000020"];
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Add the missing results first. All 20 runs are planned, and 2 of them have no " + ...
+                "result yet. Then ask again; Best, the setting recommended now, may change.");
+            facts.Stage = "few";
+            facts.MaxRuns = 10;
+            facts.Counts = [4 6];
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Raise MaxRuns to get more runs. All 10 runs are used, but only 4 have usable " + ...
+                "results; at least 5 are needed. If results are only missing from the sheet, add " + ...
+                "them first.");
+        end
+        function adviceAfterAConfirmation(testCase)
+            facts = textFacts("stop", "", 0);
+            facts.ConfirmedSetting = "Temperature = 61 degC, pH = 6.4";
+            facts.Confirmation = table(["Yield"; "Impurity"], [3; 3], [89.4; 1.1], [89.5; 1.1], ...
+                [88.1; 0.95], [91; 1.25], [true; true], VariableNames=["Response", "NumRuns", ...
+                "Mean", "Predicted", "Lower", "Upper", "Inside"]);
+            facts.Confirmed = "agrees";
+            agree = "The 3 confirmation runs agree with the model: average Yield 89.4 %, expected " + ...
+                "88.1 to 91.0 %; average Impurity 1.10 mg/L, expected 0.95 to 1.25 mg/L.";
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "You can use the confirmed setting, Temperature = 61 degC, pH = 6.4. " + agree + ...
+                " This does not show that no better setting exists, or that this one will hold on " + ...
+                "other days or with other raw material.");
+            facts.Status = "continue";
+            facts.NumNew = 1;
+            testCase.verifySubstring(patworks.doe.internal.suggestionText(facts), ...
+                agree + " Make this run, then add its result. The model gives");
+
+            % They keep to the model, but not to the limit of 1.2 mg/L.
+            facts.Confirmation.Mean(2) = 1.24;
+            facts.Confirmed = "limit";
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Do not rely on the setting Temperature = 61 degC, pH = 6.4. The 3 confirmation " + ...
+                "runs agree with the model, but average Impurity is 1.24 mg/L and the limit is 1.2 " + ...
+                "mg/L. Then make this run, which already uses the new results.");
+
+            facts.Confirmation.Mean(1) = 84;
+            facts.Confirmation.Inside(1) = false;
+            facts.Confirmed = "differs";
+            text = "Do not rely on the setting Temperature = 61 degC, pH = 6.4. The 3 confirmation " + ...
+                "runs do not agree with the model: average Yield 84.0 %, expected 88.1 to 91.0 %. " + ...
+                "Check the entries, and whether raw material, instrument or procedure has changed. " + ...
+                "If nothing has changed, the model was wrong there.";
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                text + " Then make this run, which already uses the new results.");
+            facts.Status = "budget";
+            facts.NumNew = 0;
+            facts.MaxRuns = 20;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                text + " All 20 runs are used: raise MaxRuns to go on.");
+        end
+        function remarksOfTheChecks(testCase)
+            facts = remarkFacts();
+            testCase.verifyEqual(height(patworks.doe.internal.suggestionRemarks(facts)), 0);
+            facts.Doubtful = table("Yield", "RUN-000003", 98, 40.2, 55.1, ...
+                VariableNames=["Response", "RunID", "Value", "Lower", "Upper"]);
+            facts.Ranges.TooSure(2) = true;
+            facts.Ranges.NumUnlike(2) = 3;
+            facts.Ranges.NumRounds(2) = 5;
+            facts.Ranges.Rounds{2} = [3 4 6];
+            facts.Best.LimitsMet = false;
+            facts.Best.LimitChance = 0.349;
+            facts.Check.R2(1) = -0.1;
+            facts.Check.R2(2) = -0.1;            % a response with limits only does not count
+            facts.Check.QuadraticServes(:) = "yes";
+            facts.Results(:, 2) = [1; 45; 10];
+            facts.Waiting = "RUN-000007";
+            remarks = patworks.doe.internal.suggestionRemarks(facts);
+            testCase.verifyEqual(remarks.IsBefore, [true; true; true; true; false; false; false]);
+            testCase.verifyEqual(remarks.Text, [ ...
+                "Check the entry of run RUN-000003 first: Yield 98 %, expected 40 to 55 % from the " + ...
+                "other runs. If it is a typing error, correct it. If you know what went wrong in " + ...
+                "the run, write withdrawn in State and the reason in Note. If you find no fault, " + ...
+                "keep the result and repeat the run: it may be a real improvement."
+                "Do not rely on the chances given here. In 3 of the last 5 rounds that can be " + ...
+                "judged Impurity came out unlike the prediction. Repeat an earlier run to see " + ...
+                "whether the process has shifted, and check the entries of rounds 3, 4 and 6."
+                "Do not confirm Best yet. No setting reaches a chance of 80 % to keep all limits; " + ...
+                "Best is the most likely one, with 34 %. If this stays low after more rounds, " + ...
+                "check whether the limits can be met within these ranges."
+                "Treat the predictions and chances as rough for now. The model predicts Yield of a " + ...
+                "run from the other runs no better than the plain average does."
+                "You can also work with a second-order model: fitResponseSurface, findBestSetting, " + ...
+                "confirmRuns. It describes these runs well: predicting each run from the others, " + ...
+                "its error is 1.1 percentage points of Yield, against 4 for the model used here. It " + ...
+                "cannot show a second optimum."
+                "Use log10 of Impurity instead of Impurity: its largest result is 45 times its " + ...
+                "smallest. Convert the results, the limits and the worthwhile gain, all of them."
+                "RUN-000007 has no result and counts as waiting. If it will not be made, write " + ...
+                "skipped in the column State."]);
+
+            facts = remarkFacts();
+            facts.Best.AtBound = "Temperature";
+            facts.Best.AtUpperBound = true;
+            facts.Waiting = "RUN-" + (1:5).';
+            remarks = patworks.doe.internal.suggestionRemarks(facts);
+            testCase.verifyEqual(remarks.Text, ["Consider a wider range of Temperature, if it is " + ...
+                "safe and the equipment allows it. Best lies at the upper end, so better settings " + ...
+                "may lie beyond it."; "RUN-1, RUN-2 and 3 more runs have no result and count as " + ...
+                "waiting. If they will not be made, write skipped in the column State."]);
+            facts.Best.AtBound = ["Temperature", "pH"];
+            facts.Best.AtUpperBound = [true false];
+            facts.OutOfReach = [false true];
+            remarks = patworks.doe.internal.suggestionRemarks(facts);
+            testCase.verifySubstring(remarks.Text(1), "All results of Impurity are equal and outside");
+            testCase.verifySubstring(remarks.Text(2), "Consider wider ranges of Temperature and pH");
+            % Without a recommended setting only the results themselves are judged.
+            facts.Best = [];
+            testCase.verifyEqual(height(patworks.doe.internal.suggestionRemarks(facts)), 1);
+        end
+        function placeOfTheRemarks(testCase)
+            facts = textFacts("continue", "", 3);
+            facts.Remarks = table(["A1."; "A2."; "B1."; "B2."], [true; true; false; false], ...
+                VariableNames=["Text", "IsBefore"]);
+            [text, rest] = patworks.doe.internal.suggestionText(facts);
+            testCase.verifyTrue(startsWith(text, "A1. A2. Make these 3 runs"));
+            testCase.verifyTrue(endsWith(text, "worse. B1."));
+            testCase.verifyEqual(rest, "B2.");
+            % The second high chance in a row, but the numbers are not trusted.
+            facts.IsTrusted = false;
+            facts.Stop.Chance = 0.97;
+            facts.Stop.Previous = 0.96;
+            testCase.verifyTrue(startsWith(patworks.doe.internal.suggestionText(facts), ...
+                "Do not stop yet, although the model gives a 97 % chance that nothing is better by " + ...
+                "more than the worthwhile gain. A1. A2. Make these 3 runs"));
+            facts = textFacts("wait", "round", 0);
+            facts.Remarks = table("A1.", true, VariableNames=["Text", "IsBefore"]);
+            [text, rest] = patworks.doe.internal.suggestionText(facts);
+            testCase.verifyFalse(contains(text, "A1."));
+            testCase.verifyEqual(rest, "A1.");
+        end
     end
+end
+
+function goals = goalsFor(kinds, limits)
+    targets = NaN(1, numel(kinds));
+    targets(kinds == "target") = 85;
+    goals = patworks.doe.internal.goalSettings(struct('Goals', kinds, 'Limits', limits, ...
+        'Targets', targets, 'Importance', []), numel(kinds));
+end
+
+function [question, goals, facts] = stopQuestion()
+    % Two suggested rounds with results; the chance before the second was 0.96.
+    goals = goalsFor(["maximize", "limit"], [-Inf Inf; -Inf 1.2]);
+    question = struct('Goals', goals.Kind, 'Limits', goals.Limits, 'LimitChance', 0.8, ...
+        'WorthwhileGain', [1 NaN], 'Condition', "");
+    history = [struct('Type', "suggested", 'RoundNumber', 1, 'Question', question, 'StopChance', NaN)
+        struct('Type', "suggested", 'RoundNumber', 2, 'Question', question, 'StopChance', 0.96)];
+    facts = struct('GainIsGiven', true, 'HasPlan', true, 'History', history, 'ResultRounds', [1 2], ...
+        'IsWaiting', false, 'LimitsMet', true, 'Confirmed', "", 'IsTrusted', true);
+end
+
+function facts = textFacts(status, stage, numNew)
+    % Yield in percent to maximize and Impurity with a limit, 8 runs so far.
+    facts = struct('Status', status, 'Stage', stage, 'NumNew', numNew, 'MaxRuns', [], ...
+        'NumOld', 8, 'NumFailed', 0, 'NumWithdrawn', 0, 'NumSkipped', 0, ...
+        'Waiting', strings(0, 1), 'LastRound', 3, 'Needed', 5, 'Counts', [8 8], ...
+        'HasPlan', true, 'Goals', goalsFor(["maximize", "limit"], [-Inf Inf; -Inf 1.2]), ...
+        'Names', ["Yield", "Impurity"], 'Units', ["%", "mg/L"], ...
+        'Remarks', table(strings(0, 1), false(0, 1), VariableNames=["Text", "IsBefore"]), ...
+        'IsTrusted', true, 'Predicted', [89 1], 'Gain', 1.31, 'RunSD', [1.2 0.1], ...
+        'Confirmed', "", 'Confirmation', table(), 'ConfirmedSetting', "");
+    facts.Stop = struct('Chance', 0.41, 'WorthwhileGain', [1 NaN], 'GainIsGiven', true, ...
+        'Previous', NaN, 'Advised', false, 'WhyNot', "");
+    facts.Best = struct('Predicted', [88 1.1], 'LimitChance', 0.81, 'NewRunLimitChance', 0.62, ...
+        'LimitsMet', true);
+end
+
+function facts = remarkFacts()
+    % Nothing to remark.
+    names = ["Yield"; "Impurity"];
+    facts = struct('Names', names.', 'Units', ["%", "mg/L"], ...
+        'Goals', goalsFor(["maximize", "limit"], [-Inf Inf; -Inf 1.2]), ...
+        'Results', [80 1; 85 2; NaN NaN], 'Waiting', strings(0, 1), 'LimitChance', 0.8, ...
+        'OutOfReach', [false false]);
+    facts.Best = struct('LimitsMet', true, 'LimitChance', 0.9, 'AtBound', strings(1, 0), ...
+        'AtUpperBound', false(1, 0));
+    facts.Doubtful = table(strings(0, 1), strings(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), ...
+        VariableNames=["Response", "RunID", "Value", "Lower", "Upper"]);
+    facts.Ranges = table(names, [5; 5], [0; 1], {zeros(1, 0); 4}, [false; false], ...
+        VariableNames=["Response", "NumRounds", "NumUnlike", "Rounds", "TooSure"]);
+    facts.Check = table(names, [0.7; 0.8], [4; 0.24], [1.1; 0.16], ["yes"; "cannot judge"], ...
+        VariableNames=["Response", "R2", "Error", "QuadraticError", "QuadraticServes"]);
 end
 
 function coffee = coffeeExperiment()
