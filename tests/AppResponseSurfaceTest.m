@@ -976,13 +976,13 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
         end
 
         function sessionsOfVersion130Open(testCase)
-            % Its state has no field Rounds and its fields no DataStamp.
+            % Its state has none of the fields of added and suggested runs.
             example = patworks.app.internal.exampleExperiment();
             app = testCase.launch(example.Plan, example.Results, Goals=example.Goals, Limits=example.Limits);
             r = app.result();
             old = r.Restore;
-            old.State = rmfield(old.State, 'Rounds');
-            old.Fields = rmfield(old.Fields, 'DataStamp');
+            old.State = rmfield(old.State, {'Rounds', 'Next', 'Worth'});
+            old.Fields = rmfield(old.Fields, {'DataStamp', 'Answer'});
             testCase.assertEqual(string(fieldnames(old.State)), ["Models" "Grouped" "Goals" "Limits" "Targets" ...
                 "Importance" "Require" "Axes" "Slice" "Setting" "Confirm"].', 'As in 1.3.0.');
             % Its keys of a search and of a region share, written out.
@@ -1075,6 +1075,293 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             [schema, runs] = twoFactors([-1 -1; 1 -1; -1 1; 1 1; 0 0]);
             y = table([1; 2; 3; 4.5; 2.4], ["" "" "failed" "" ""].', VariableNames=["Yield" "State"]);
             testCase.verifyError(@() testCase.launch(schema, runs, y), 'patworks:app:DataType');
+        end
+
+        function nextRunsAreAskedFor(testCase)
+            % The page computes nothing before it is asked, gives the answer of
+            % the public function, and its script makes the same.
+            [plan, results] = evenYield();
+            app = testCase.launch(plan, results, Goals="maximize", Model="linear");
+            key(app, '4');
+            testCase.verifyEqual(app.Page, "next");
+            headline = control(app, 'NextHeadline');
+            testCase.verifySubstring(string(headline.Text), "Press Suggest runs (R)");
+            testCase.verifyEqual([app.Counters.Suggestions, app.Counters.SmoothFits], [0 0]);
+            testCase.verifyEmpty(app.result().Next);
+            testCase.verifyEqual(string(shown(app, 'CurvePrompt').String), "The curves come with the suggestion");
+            testCase.verifyNumElements(control(app, 'ProgressMet').XData, 9, 'The progress needs no model.');
+            best = control(app, 'ProgressBest').YData;
+            testCase.verifyEqual(best(end), max(results.Yield));
+            testCase.verifyEmpty(control(app, 'NextTable').Data);
+
+            % Stop leaves everything as it was, and no other change is possible.
+            before = app.result().Restore.State;
+            app.ProgressFcn = @(window, ~) stopAndTry(testCase, window);
+            key(app, 'r');
+            app.ProgressFcn = [];
+            testCase.verifyFalse(app.IsRunning);
+            testCase.verifyEqual(app.Status, "Stopped. Nothing was changed.");
+            testCase.verifyEqual(app.result().Restore.State, before);
+            testCase.verifyEqual(string(control(app, 'SuggestRuns').Text), "Suggest runs");
+
+            key(app, 'r');
+            r = app.result();
+            direct = patworks.doe.suggestRuns(plan, results, Goals="maximize", NumRuns=3);
+            testCase.verifyEqual(r.Next.Settings, direct.Settings);
+            testCase.verifyEqual(r.Next.Advice, direct.Advice);
+            testCase.verifyEqual(r.Next.Details, direct.Details);
+            testCase.verifyEqual(r.Next.Details.Kind(3), "spread", 'The last of three runs fills the largest gap.');
+            cells = control(app, 'NextTable').Data;
+            testCase.verifyEqual(string(cells(:, 1)), "RUN-0000" + (10:12).');
+            testCase.verifyEqual(string(cells(3, end-1:end)), ["waiting" "fill gap"]);
+            testCase.verifyTrue(startsWith(direct.Advice, string(headline.Text)), 'The first sentence.');
+            advice = strjoin(string(control(app, 'Advice').Value), " ");
+            testCase.verifySubstring(advice, "Best setting now: Temperature ");
+            testCase.verifySubstring(advice, "fill in ""A gain worth a run""");
+            testCase.verifyFalse(contains(advice, "WorthwhileGain"), 'No option of a function in the window.');
+            testCase.verifySubstring(string(control(app, 'NextNote').Text), direct.Details.Reason(1));
+            key(app, 'rightarrow');
+            key(app, 'rightarrow');
+            testCase.verifyEqual(app.SelectedRun, 3);
+            testCase.verifyEqual(string(control(app, 'NextNote').Text), "RUN-000012: " + direct.Details.Reason(3));
+
+            % The curves: the model through its best setting, one scale up.
+            curves = app.Axes.Curves;
+            testCase.verifyEqual(curves(1).YLim, curves(2).YLim);
+            for f = 1:2
+                name = plan.Schema.Names(f);
+                own = findall(curves(f), 'Tag', 'CurveMean');
+                settings = direct.Best.Setting(ones(numel(own.XData), 1), :);
+                settings.(name) = own.XData(:);
+                testCase.verifyEqual(own.YData(:), direct.Model.predict(settings), RelTol=1e-12);
+                own = findall(curves(f), 'Tag', 'CurveSelected');
+                testCase.verifyEqual(own.XData, direct.Settings.(name)(3), AbsTol=1e-12);
+            end
+            testCase.verifySubstring(app.Headers.Curves.Info, "Error of left-out runs " + ...
+                sprintf('%.2g', direct.ModelCheck.Error));
+
+            [~, ~, ~, next] = runScript(app.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(rmfield(next, 'ConstraintFcn'), rmfield(r.Next, 'ConstraintFcn'));
+
+            % Other goals: the runs stay, and the page says so.
+            app.setGoal("Yield", Goal="minimize");
+            testCase.verifySubstring(string(headline.Text), "changed since these runs were suggested");
+            testCase.verifyEqual(headline.FontColor, patworks.app.internal.AppTheme.Warning);
+            testCase.verifyEqual(app.result().Next.Settings, direct.Settings);
+            testCase.verifyEqual(string(control(app, 'ConfirmBest').Enable), "off");
+            [~, ~, ~, next] = runScript(app.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(next.Question.Goals, "maximize", 'The goals it was asked with.');
+            app.undo();
+            testCase.verifyEqual(string(control(app, 'ConfirmBest').Enable), "on");
+            testCase.verifyEqual(app.Counters.Suggestions, 1);
+        end
+
+        function suggestedRunsBecomeData(testCase)
+            [plan, results] = evenYield();
+            app = testCase.launch(plan, results, Goals="maximize", Model="linear", ResponseUnits="%");
+            app.suggestRuns(3);
+            asked = app.result().Next;
+            sheet = control(app, 'NextTable');
+            type = @(row, column, value) sheet.CellEditCallback(sheet, struct('Indices', [row column], 'NewData', value));
+            add = control(app, 'AddNextRuns');
+            testCase.verifyEqual(string(add.Enable), "off");
+            testCase.verifyError(@() app.addRuns(), 'patworks:app:NotAvailable');
+            type(2, 2, '51,5');                                 % Temperature
+            testCase.verifyEqual(app.result().Next.Settings.Temperature(2), 51.5);
+            testCase.verifyEqual(string(sheet.Data(2, end)), "changed");
+            type(2, 2, '500');
+            testCase.verifyTrue(startsWith(app.Status, "Not applied"), app.Status);
+            testCase.verifyEqual(string(sheet.Data(2, 2)), "51.5");
+            type(1, 5, '66,4');                                 % Yield
+            headline = control(app, 'NextHeadline');
+            testCase.verifySubstring(string(headline.Text), "RUN-000011, RUN-000012 then count as waiting");
+            testCase.verifyEqual(string(control(app, 'SuggestRuns').Enable), "off");
+            testCase.verifySubstring(string(control(app, 'SuggestRuns').Tooltip), "Add the results to the data first");
+            type(3, 6, 'failed');                               % State
+            testCase.verifyEqual(string(sheet.Data([1 3], 6)), ["made"; "failed"]);
+
+            % The sheet: a changed setting in it counts, not the planned one.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = string(fullfile(folder, 'round2.csv'));
+            app.saveNextSheet(file);
+            testCase.verifyError(@() app.saveNextSheet(file), 'patworks:app:FileExists');
+            filled = readtable(file, TextType="string");
+            testCase.verifyEqual(sort(filled.RunID), "RUN-0000" + (10:12).');
+            testCase.verifyEqual(filled.Yield(filled.RunID == "RUN-000010"), 66.4);
+            filled.Temperature(filled.RunID == "RUN-000010") = 78;
+            writetable(filled, file);
+            app.readNextResults(file);
+            testCase.verifySubstring(string(control(app, 'NextNote').Text), "Made at Temperature 78 degC");
+
+            before = app.result();
+            press(add);
+            r = app.result();
+            testCase.verifySubstring(app.Status, "Added 3 suggested runs: 12 runs");
+            testCase.verifyEmpty(r.Next);
+            testCase.verifyEqual(r.Plan.RunIDs(10:12), "RUN-0000" + (10:12).');
+            testCase.verifyEqual(r.Plan.RunStates(10:12), ["made"; ""; "failed"]);
+            testCase.verifyEqual(r.Plan.MadeRuns.Temperature(10:11), [78; 51.5]);
+            testCase.verifyEqual(r.Plan.PhysicalRuns.Temperature(10), asked.Settings.Temperature(1));
+            testCase.verifyEqual(r.Results.Yield(10:12), [66.4; NaN; NaN]);
+            last = r.Plan.History(end);
+            testCase.verifyEqual(last.GapRun, "RUN-000012");
+            testCase.verifyEqual(last.StopChance, asked.Stop.Chance);
+            asked.Settings.Temperature(2) = 51.5;
+            direct = patworks.doe.addRuns(plan, asked);
+            testCase.verifyEqual(last.Predicted, direct.History(end).Predicted, RelTol=1e-12);
+            testCase.verifyEqual(last.Covariance, direct.History(end).Covariance, RelTol=1e-12);
+            bar = control(app, 'ProgressExpected').YData;
+            testCase.verifyEqual(mean(bar(1:2)), last.Predicted(1), RelTol=1e-12);
+            testCase.verifyNumElements(control(app, 'ProgressMet').XData, 10);
+            testCase.verifySubstring(string(headline.Text), "The runs are in the data");
+            testCase.verifyEqual(app.Counters.Suggestions, 1, 'Nothing is asked by itself.');
+
+            % A result that comes later, from the same sheet.
+            filled.Yield(filled.RunID == "RUN-000011") = 62.5;
+            writetable(filled, file);
+            app.readNextResults(file);
+            r = app.result();
+            testCase.verifyEqual(r.Results.Yield(10:12), [66.4; 62.5; NaN]);
+            [out, allPlan, allResults] = runScript(app.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(out, decisions(r));
+            testCase.verifyEqual(allPlan, r.Plan);
+            testCase.verifyEqual(allResults, r.Results);
+            filled.Yield(filled.RunID == "RUN-000010") = 70;
+            writetable(filled, file);
+            testCase.verifyError(@() app.readNextResults(file), 'patworks:app:ResponseValues');
+
+            % Back to the typed results, saved, and opened again.
+            app.undo();
+            app.undo();
+            again = app.result();
+            testCase.verifyEqual(again.Next, before.Next);
+            testCase.verifyFalse(holdsFunction(again.Restore));
+            other = testCase.launch(plan, results, ResponseUnits="%", Restore=again.Restore);
+            testCase.verifyEqual(other.Restored, "state+cache");
+            testCase.verifyEqual(other.Page, "next");
+            testCase.verifyEqual(other.result().Next, before.Next);
+            testCase.verifyEqual(other.Counters.Suggestions, 0);
+            other.addRuns(AnotherDay=false);
+            testCase.verifyEqual(other.result().Plan.Blocks, ones(12, 1));
+            other.undo();
+            other.dropRuns();
+            testCase.verifyEmpty(other.result().Next);
+        end
+
+        function adviceToStopAndConfirm(testCase)
+            % Two rounds in a row with a gain that nothing can reach.
+            [plan, results] = evenYield();
+            app = testCase.launch(plan, results, Goals="maximize", Model="linear", ResponseUnits="%");
+            app.showPage("next");
+            testCase.verifyNotEmpty(char(control(app, 'WorthRun').Placeholder), 'The scatter of one run.');
+            testCase.change(app, 'WorthRun', '40');
+            testCase.verifyError(@() app.setWorthRun(-1), 'patworks:app:OptionValue');
+            app.suggestRuns(1);
+            next = app.result().Next;
+            testCase.verifyTrue(next.Stop.GainIsGiven);
+            app.setNextResults(round(next.Predicted, 1));
+            app.addRuns();
+            app.suggestRuns(1);
+            next = app.result().Next;
+            testCase.assertEqual(next.Status, "stop", next.Advice);
+            testCase.verifyEqual(string(control(app, 'NextHeadline').Text), "Stopping is reasonable.");
+            testCase.verifyEqual(string(control(app, 'AddNextRuns').Enable), "off");
+
+            % Confirm compares with the model that recommended the setting.
+            press(control(app, 'ConfirmBest'));
+            testCase.verifyEqual(app.Page, "confirm");
+            testCase.verifyEqual(app.Setting, next.Best.Setting);
+            values = next.Best.Predicted + [0.1; -0.1; 0];
+            app.setConfirmation(values);
+            r = app.result();
+            direct = patworks.doe.confirmRuns(next.Model, next.Best.Setting, values, ResponseNames="Yield");
+            testCase.verifyEqual(r.Confirmation, direct);
+            testCase.verifySubstring(string(control(app, 'Verdict').Text), "smooth model of the page Next runs");
+            testCase.verifySubstring(app.Headers.Confirm.Info, "by the smooth model");
+            testCase.verifyFalse(app.Headers.Confirm.Shortened, app.Headers.Confirm.Info);
+            [out, ~, ~, again] = runScript(app.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(out, decisions(r));
+            testCase.verifyEqual(again.Status, "stop", 'The rounds in the script are those of the window.');
+
+            app.addConfirmation();
+            testCase.verifyEmpty(app.result().Next, 'Its answer was for the runs of before.');
+            testCase.verifyEmpty(app.result().Confirmation);
+            app.useSetting(struct('Temperature', 50, 'pH', 6));
+            app.setConfirmation(values);
+            testCase.verifyEqual(app.result().Confirmation, patworks.doe.confirmRuns(app.result().Models, ...
+                struct2table(struct('Temperature', 50, 'pH', 6)), values, ResponseNames="Yield"));
+        end
+
+        function nextRunsOfTwoResponsesAndLabels(testCase)
+            % A category, a condition, a response without a goal, and a round
+            % with a limit, which has no gap run.
+            [schema, plan, sheet] = twoRounds();
+            results = patworks.doe.joinResults(plan, sheet);
+            results.Cost = 5 + 0.02*plan.PhysicalRuns.Temperature;
+            app = testCase.launch(plan, results, Model="linear", ConstraintFcn=@(runs) runs.Temperature <= 70);
+            app.showPage("next");
+            button = control(app, 'SuggestRuns');
+            testCase.verifyEqual(string(button.Enable), "off");
+            testCase.verifySubstring(string(control(app, 'NextHeadline').Text), "Set a goal or a limit on page Goals");
+            testCase.verifyError(@() app.suggestRuns(), 'patworks:app:NotAvailable');
+            testCase.verifyError(@() app.setWorthRun(1), 'patworks:app:NotAvailable');
+            app.setGoal("Yield", Goal="maximize", Limits=[50 Inf]);
+            app.suggestRuns(1);
+            r = app.result();
+            testCase.verifyEqual(r.Next.Question.ResponseNames, "Yield");
+            testCase.verifyLessThanOrEqual(r.Next.Settings.Temperature, 70);
+            curves = app.Axes.Curves;
+            testCase.verifyEqual(string(curves(2).XTickLabel(:)).', schema.Levels{2});
+            band = findall(curves(1), 'Tag', 'CurveBand');
+            testCase.verifyLessThanOrEqual(max(band.Vertices(unique(band.Faces), 1)), 70, 'Only what can be run.');
+            app.selectResponse("Cost");
+            testCase.verifySubstring(string(shown(app, 'CurvePrompt').String), "Cost has no goal and no limit");
+            app.selectResponse("Yield");
+            app.setNextResults([64.1 6.3]);
+            app.addRuns();
+            r = app.result();
+            testCase.verifyEqual(r.Results.Cost(12), 6.3);
+            testCase.verifyEqual(r.Plan.History(end).GapRun, "");
+            [out, allPlan] = runScript(app.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(out, decisions(r));
+            testCase.verifyEqual(string(func2str(allPlan.Region.ConstraintFcn)), "@(runs)runs.Temperature<=70");
+        end
+
+        function nextRunsOfAMixture(testCase)
+            % A curve keeps the proportions of the other parts, and so does a
+            % part that is typed. Runs from a table become a plan.
+            [schema, runs, y] = threeSolvents();
+            app = testCase.launch(schema, runs, y, ResponseNames="Solubility", Goals="maximize");
+            app.suggestRuns(1);
+            r = app.result();
+            curve = findall(app.Axes.Curves(1), 'Tag', 'CurveMean');
+            best = r.Next.Best.Setting;
+            settings = table(curve.XData(:), VariableNames="Water");
+            settings.Ethanol = (1 - settings.Water)*best.Ethanol/(best.Ethanol + best.Acetone);
+            settings.Acetone = 1 - settings.Water - settings.Ethanol;
+            testCase.verifyEqual(curve.YData(:), r.Next.Model.predict(settings), RelTol=1e-9);
+            sheet = control(app, 'NextTable');
+            sheet.CellEditCallback(sheet, struct('Indices', [1 3], 'NewData', '0.5'));
+            changed = app.result().Next.Settings;
+            testCase.verifyEqual(changed.Ethanol, 0.5);
+            testCase.verifyEqual(changed.Water + changed.Acetone, 0.5, AbsTol=1e-12);
+            [~, ~, ~, next] = runScript(app.generateCode(), factors=schema, runs=runs, y=y);
+            testCase.verifyEqual(next.Settings, changed);
+            app.setNextResults(12.4);
+            app.addRuns();
+            [out, allPlan] = runScript(app.generateCode(), factors=schema, runs=runs, y=y);
+            testCase.verifyEqual(out, decisions(app.result()));
+            testCase.verifyEqual(allPlan, app.result().Plan);
+        end
+
+        function noNextRunsWithWholePlots(testCase)
+            [schema, runs, y, plots] = groupedRuns();
+            app = testCase.launch(schema, runs, y, WholePlots=plots, Model="interactions", Goals="maximize");
+            app.showPage("next");
+            testCase.verifySubstring(string(control(app, 'NextHeadline').Text), "whole plots");
+            testCase.verifyEqual(string(control(app, 'SuggestRuns').Enable), "off");
+            testCase.verifyError(@() app.suggestRuns(), 'patworks:app:NotAvailable');
+            testCase.verifyNumElements(control(app, 'ProgressMet').XData, 32);
         end
 
         function sliceIsFast(testCase)
@@ -1201,7 +1488,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             % Every fixed column holds its bold header (12 px or less), and no
             % line above a plot is cut on any page.
             app = testCase.launch();
-            for page = ["model" "confirm" "goals"]      % filled when first shown
+            for page = ["model" "confirm" "next" "goals"]      % filled when first shown
                 app.showPage(page);
             end
             for tag = ["BestTable" "Coefficients" "Anova"]
@@ -1212,6 +1499,16 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
                         tag + ": " + header);
                 end
             end
+            % The table of suggested runs fits beside the side bar at 1024 px, and
+            % so do the four page buttons (71 px each).
+            sheet = control(app, 'NextTable');
+            for k = 1:numel(sheet.ColumnName) - 1
+                header = string(sheet.ColumnName{k});
+                testCase.verifyGreaterThanOrEqual(sheet.ColumnWidth{k}, boldWidth(header) + 14, header);
+            end
+            testCase.verifyEqual(string(sheet.ColumnWidth{end}), "1x");
+            testCase.verifyLessThanOrEqual(sum([sheet.ColumnWidth{1:end-1}]), 634 - boldWidth("Why") - 14);
+            testCase.verifyLessThanOrEqual(boldWidth("Next runs"), 71 - 10);
             % The rest of a table 322 px wide (a window of 1024 px) holds
             % "Temperature:Time", 91 px and the edges of a cell.
             for tag = ["BestTable" "Anova"]
@@ -1219,9 +1516,9 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
                 testCase.verifyLessThanOrEqual(sum([widths{cellfun(@isnumeric, widths)}]), 322 - 105, tag);
             end
             headers = {app.Headers.Map, app.Headers.Effects, app.Headers.Confirm, app.Views.Fit.Header, ...
-                app.Views.Residuals.Header, app.Views.Order.Header};
+                app.Views.Residuals.Header, app.Views.Order.Header, app.Headers.Curves, app.Headers.Progress};
             app.setConfirmation([88.1 1.25; 89.2 1.18]);
-            for page = ["goals" "model" "confirm"]
+            for page = ["goals" "model" "confirm" "next"]
                 app.showPage(page);
                 for k = 1:numel(headers)
                     testCase.verifyFalse(headers{k}.Shortened, headers{k}.Info);
@@ -1299,6 +1596,24 @@ end
 function [schema, runs] = twoFactors(coded)
     schema = patworks.doe.FactorSchema(["Temperature" "pH"], Bounds=[20 80; 4 8], Units=["degC" ""]);
     runs = table(50 + 30*coded(:, 1), 6 + 2*coded(:, 2), VariableNames=["Temperature" "pH"]);
+end
+
+function [plan, results] = evenYield()
+    % Nine runs of a yield that follows the settings evenly, as a plan.
+    [a, b] = ndgrid(-1:1);
+    [schema, runs] = twoFactors([a(:) b(:)]);
+    plan = patworks.doe.addRuns(schema, runs, Randomize=false);
+    y = 60 + 8*a(:) - 3*b(:) - 3*a(:).^2 + 0.3*sin(3*(1:9).');
+    results = table(plan.RunIDs, round(y, 2), VariableNames=["RunID" "Yield"]);
+end
+
+function stopAndTry(testCase, app)
+    % While the next runs are computed: a change is refused, then Esc.
+    testCase.verifyTrue(app.IsRunning);
+    testCase.verifyEqual(string(findall(app.Figure, 'Tag', 'SuggestRuns').Text), "Stop");
+    testCase.verifyError(@() app.setGoal("Yield", Goal="minimize"), 'patworks:app:Busy');
+    testCase.verifyError(@() app.suggestRuns(), 'patworks:app:Busy');
+    app.escapeKey();
 end
 
 function [schema, runs, y, plots] = groupedRuns()
@@ -1407,7 +1722,7 @@ function tf = holdsFunction(value)
     end
 end
 
-function [out, allPlan, allResults] = runScript(code, inputs)
+function [out, allPlan, allResults, next] = runScript(code, inputs)
     % Run generated code on the named inputs; return what it makes in the shape of result().
     arguments
         code
@@ -1422,7 +1737,7 @@ function [out, allPlan, allResults] = runScript(code, inputs)
     factors = inputs.factors; %#ok<NASGU>
     runs = inputs.runs; %#ok<NASGU>
     y = inputs.y; %#ok<NASGU>
-    [models, analysis, best, region, chance, setting, predicted, lower, upper, confirmation, allPlan, allResults] = deal([]);
+    [models, analysis, best, region, chance, setting, predicted, lower, upper, confirmation, allPlan, allResults, next] = deal([]);
     state = warning('off', 'patworks:doe:ZeroVarianceComponent');
     restore = onCleanup(@() warning(state)); %#ok<NASGU>
     eval(code);
@@ -1432,17 +1747,17 @@ function [out, allPlan, allResults] = runScript(code, inputs)
 end
 
 function value = decisions(r)
-    % The fields of result() that the script makes. Plan and Results are
-    % compared with allPlan and allResults where runs were added.
-    value = rmfield(r, {'Restore', 'Goals', 'ResponseNames', 'Plan', 'Results'});
+    % The fields of result() that the script makes. Plan, Results and Next are
+    % compared with allPlan, allResults and next where there are some.
+    value = rmfield(r, {'Restore', 'Goals', 'ResponseNames', 'Plan', 'Results', 'Next'});
 end
 
 function width = boldWidth(text)
     % Width in pixels of TEXT in 12 px Helvetica Bold, from its published
     % character widths.
-    letters = 'DEFIKLMNRSTVaegilmnpqrstuw .95%';
-    units = [722 667 611 278 722 611 833 722 722 667 611 667 556 556 611 278 ...
-        278 889 611 611 611 389 556 333 611 778 278 278 556 556 889];
+    letters = 'DEFIKLMNRSTVWYHaceghilmnpqrstuxdy .95%()';
+    units = [722 667 611 278 722 611 833 722 722 667 611 667 944 667 722 556 556 556 611 611 278 ...
+        278 889 611 611 611 389 556 333 611 556 611 556 278 278 556 556 889 333 333];
     [known, at] = ismember(char(text), letters);
     assert(all(known), "Add the character widths of " + text);
     width = 12*sum(units(at))/1000;
