@@ -225,6 +225,12 @@ classdef DOENoisyImprovementTest < matlab.unittest.TestCase
             % A numeric factor at a value between its levels, from a table.
             space = patworks.doe.internal.searchFactors(schema, [], table(47.5, VariableNames="T"), false);
             testCase.verifyEqual(space.toCoded([1 0.5 3]), [-0.625 0.5 3], AbsTol=1e-12);
+            % Every factor held: one setting is left.
+            space = patworks.doe.internal.searchFactors(schema, [], ...
+                struct('T', 60, 'Flow', 3, 'Resin', "R"), false);
+            testCase.verifyEqual(space.toCoded(space.Sample), [0 0 3], AbsTol=1e-12);
+            testCase.verifyEqual(space.toRuns(space.Schema.decode(array2table(space.Grid, ...
+                VariableNames=cellstr(schema.Names)))), table(60, 3, "R", VariableNames=schema.Names));
             % Nothing restricted: the schema itself.
             space = patworks.doe.internal.searchFactors(schema, [], [], false);
             testCase.verifyEqual(space.Schema, schema);

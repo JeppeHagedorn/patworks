@@ -19,8 +19,9 @@ function space = searchFactors(schema, constraint, hold, onlyLevels)
     %       Coded      - 1-by-factors cell: coded values of its labels, [] if free
     %       Physical   - the same in physical units, or as text labels
     %       Grid, Sample - codes that cover the region, from regionPoints, each
-    %                    listed once. Sample may have no rows when the condition
-    %                    leaves very little
+    %                    listed once; with labels only, all their combinations.
+    %                    Sample may have no rows when the condition leaves very
+    %                    little
     %       toCoded    - handle: codes to coded settings
     %       toCodes    - handle: [CODES, INSIDE] = toCodes(CODED). INSIDE is false
     %                    for a setting that the search cannot reach: outside the
@@ -73,7 +74,7 @@ function space = searchFactors(schema, constraint, hold, onlyLevels)
         condition = constraint;
         if ~all(isFree), condition = @(runs) constraint(toRuns(runs)); end
     end
-    region = patworks.doe.internal.regionPoints(search, condition);
+    region = coveringPoints(search, condition);
     if isempty(region.Grid) && isempty(region.Sample)
         error('patworks:doe:NoFeasibleRuns', ...
             'None of the settings tried is allowed; loosen the constraint or widen the bounds.');
@@ -84,6 +85,20 @@ function space = searchFactors(schema, constraint, hold, onlyLevels)
         'Sample', unique(region.Sample, 'rows', 'stable'), ...
         'toCoded', @(codes) codedSettings(codes, coded), ...
         'toCodes', @(values) searchCodes(values, schema, coded), 'toRuns', toRuns);
+end
+
+function region = coveringPoints(search, condition)
+    % As regionPoints. With labels only, their combinations are the region.
+    if all(search.Types == "categorical")
+        [runs, ~, status] = patworks.doe.internal.candidateGrid(search, 3, true, 20000);
+        if status == "ok"
+            runs = runs(patworks.doe.internal.feasibleRuns(condition, runs), :);
+            codes = table2array(search.encode(runs));
+            region = struct('Grid', codes, 'Sample', codes);
+            return
+        end
+    end
+    region = patworks.doe.internal.regionPoints(search, condition);
 end
 
 function factors = levelFactors(schema, onlyLevels)
