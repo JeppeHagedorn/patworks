@@ -1,5 +1,35 @@
 # PATworks Releases
 
+## 1.4.0 (MATLAB R2026b)
+
+- **Which run next?** `patworks.doe.suggestRuns` and the page Next runs of
+  `patworks.app.ResponseSurface` suggest the next runs of an experiment from
+  the results so far, and say when stopping is reasonable. Plans can grow in
+  rounds, and `patworks.doe.GaussianProcessModel` describes responses that a
+  second-order model does not. See [CHANGELOG.md](../../CHANGELOG.md).
+- **Validation status:** hosted CI on MATLAB R2026b, Windows Server 2022 and
+  Ubuntu 24.04.
+  - Release candidate `519db23` (branch `claude/nifty-curie-afoa6f`): run
+    52318884086, every job green: the base profile on both systems, the app and
+    plot galleries, the coverage floors and the package. Ubuntu: 15,394 tests
+    passed, 0 failed, 227 optional skips, 93.3 % line coverage; Windows: 15,398
+    passed, 0 failed, 223 skips, 93.4 %. The package job built
+    `PATworks_MATLAB_1.4.0.mltbx` and smoke-tested the extracted copy.
+  - The release differs from that candidate in the legends below the plots of
+    two windows (added entries ran into each other on Linux), tests, corrected
+    texts and this entry. The base profile, the galleries and the package run
+    again on the released commit, with the Parallel Computing, Statistics and
+    combined profiles and the seed sweep.
+  - Advice to stop was tested in MATLAB on 488 simulated experiments with rounds
+    of 3 runs, one response, no limits and a worthwhile gain of 10 % of the
+    range (`tools/benchmarkSuggestRuns.m` and `tools/benchmarkGapRun.m`): 5 of
+    184 such stops were wrong, and without the run that fills the largest gap
+    18 of 238. No real experiment was part of this.
+- **Checked by the owner** in MATLAB Online on 2026-12-28: the Response surface
+  window with its page Next runs (`examples/ipadCheck.m`). It opened in 13.9 s
+  as the first window of the session.
+  Not validated: macOS, releases other than R2026b.
+
 ## 1.3.0 (MATLAB R2026b)
 
 - **Design of experiments.** `patworks.doe` plans, analyses and confirms

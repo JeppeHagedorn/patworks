@@ -10,18 +10,12 @@ classdef DOERoundsGuideTest < matlab.unittest.TestCase
 
     methods (Test)
         function loopStopsAndConfirms(testCase)
-            root = fileparts(fileparts(mfilename('fullpath')));
-            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
-            blocks = testSupport.markdownBlocks(fullfile(root, "docs", "DOE.md"));
-            begin = blocks(startsWith(blocks, "% Once"));
-            everyRound = blocks(startsWith(blocks, "% After every round"));
-            atTheEnd = blocks(startsWith(blocks, "% After ""stop"""));
-            testCase.assertEqual([numel(begin), numel(everyRound), numel(atTheEnd)], [1 1 1]);
+            [begin, everyRound, atTheEnd] = guideBlocks(testCase);
             quick = replace(begin, """WorthwhileGain"", 1,", """WorthwhileGain"", 25,");
             testCase.assertNotEqual(quick, begin);
             testCase.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture);
 
-            seen = playLoop(quick, everyRound, atTheEnd);
+            seen = playLoop(quick, everyRound, atTheEnd, true);
 
             testCase.verifyEqual(seen.Status, ["continue", "wait", "stop", "stop"]);
             testCase.verifyTrue(startsWith(seen.Advice(2), "Add the results of the last round first"));
@@ -36,23 +30,56 @@ classdef DOERoundsGuideTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(seen.Next.Confirmation.Inside));
             testCase.verifyGreaterThanOrEqual(seen.Next.Best.LimitChance, 0.8);
         end
+
+        function loopEndsWithTheBudget(testCase)
+            % With so small a gain no advice to stop comes: 8 first runs and
+            % rounds of 3, 3 and 2 use up 16 runs, and only the runs that
+            % confirm are added after that.
+            [begin, everyRound, atTheEnd] = guideBlocks(testCase);
+            short = replace(begin, ["""WorthwhileGain"", 1,", """MaxRuns"", 30"], ...
+                ["""WorthwhileGain"", 0.001,", """MaxRuns"", 16"]);
+            testCase.assertTrue(contains(short, "0.001,") && contains(short, "16}"));
+            testCase.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture);
+
+            seen = playLoop(short, everyRound, atTheEnd, false);
+
+            testCase.verifyEqual(seen.Status, ["continue", "continue", "continue", "budget", "budget"]);
+            testCase.verifyEqual(seen.NumRuns, [11 14 16 16 19]);
+            testCase.verifySubstring(seen.Advice(4), "with 3 new runs");
+            testCase.verifySubstring(seen.Advice(5), "You can use the confirmed setting");
+        end
     end
 end
 
-function seen = playLoop(begin, everyRound, atTheEnd)
-    % The variables below are made by the blocks of the guide.
+function [begin, everyRound, atTheEnd] = guideBlocks(testCase)
+    root = fileparts(fileparts(mfilename('fullpath')));
+    testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+    blocks = testSupport.markdownBlocks(fullfile(root, "docs", "DOE.md"));
+    begin = blocks(startsWith(blocks, "% Once"));
+    everyRound = blocks(startsWith(blocks, "% After every round"));
+    atTheEnd = blocks(startsWith(blocks, "% After ""stop"""));
+    testCase.assertEqual([numel(begin), numel(everyRound), numel(atTheEnd)], [1 1 1]);
+end
+
+function seen = playLoop(begin, everyRound, atTheEnd, askTwice)
+    % The variables below are made by the blocks of the guide. ASKTWICE: the
+    % script also runs once after every suggestion without new results.
     [plan, next, names] = deal([]);
     seen = struct('Status', strings(1, 0), 'Advice', strings(1, 0), 'NumRuns', zeros(1, 0));
     evalc(begin);
     fillNewestSheet(plan, names, [])
-    for pass = 1:4
+    isConfirmed = false;
+    for pass = 1:8
         evalc(everyRound);
         seen.Status(pass) = next.Status;
         seen.Advice(pass) = next.Advice;
         seen.NumRuns(pass) = height(plan.PhysicalRuns);
-        if pass == 2                             % asked again without new results
+        if isConfirmed
+            break
+        elseif next.Status == "wait" || next.Status == "continue" && ~askTwice
             fillNewestSheet(plan, names, [])
-        elseif pass == 3
+        elseif next.Status ~= "continue"
+            isConfirmed = true;
             confirmed = next.Best.Predicted;
             evalc(atTheEnd);
             fillNewestSheet(plan, names, confirmed)

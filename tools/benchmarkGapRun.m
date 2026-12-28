@@ -2,8 +2,9 @@ function report = benchmarkGapRun(options)
     %benchmarkGapRun - Does the gap run of suggestRuns make false stops rarer?
     %   REPORT = benchmarkGapRun() makes simulated experiments with the run that
     %   fills the largest gap (option GapRun of patworks.doe.suggestRuns) and
-    %   without it, on the surfaces of the simulation study in which this run was
-    %   chosen. Surfaces, scatter, shifts between days and first runs are the same
+    %   without it, on surfaces of the kinds used in the simulation study in which
+    %   this run was chosen. None of these 96 surfaces was used for that choice.
+    %   Surfaces, scatter, shifts between days and first runs are the same
     %   with and without it, so the two experiments of a problem are a pair. Not
     %   part of the test suite: all 576 experiments take some hours.
     %

@@ -959,7 +959,7 @@ corners and center points of a classical plan.</p>
 factors = patworks.doe.FactorSchema([&quot;Temperature&quot; &quot;pH&quot; &quot;Time&quot;], Bounds=[40 80; 5 8; 20 60]);
 names = [&quot;Yield&quot; &quot;Impurity&quot;];
 ask = {&quot;Goals&quot;, [&quot;maximize&quot; &quot;limit&quot;], &quot;Limits&quot;, [-Inf Inf; -Inf 1.3], &quot;WorthwhileGain&quot;, 1, ...
-    &quot;ResponseUnits&quot;, [&quot;%&quot; &quot;mg/L&quot;], &quot;NumRuns&quot;, 3};
+    &quot;ResponseUnits&quot;, [&quot;%&quot; &quot;mg/L&quot;], &quot;NumRuns&quot;, 3, &quot;MaxRuns&quot;, 30};
 next = patworks.doe.suggestRuns(factors, [], ask{:});                  % 8 first runs
 plan = patworks.doe.addRuns(factors, next);
 patworks.doe.exportPlan(plan, &quot;round1.csv&quot;, ResponseNames=names);
@@ -1002,9 +1002,9 @@ nothing better by more than 1 percentage point was left went like this over six
 rounds: 12, 26, 62, 83, 96 and 98 %. After the sixth the advice was to stop. Your
 numbers will differ. The advice may add that a second-order model describes the runs
 as well; for this invented process that is true.</p>
-<p>When the advice is to stop, or your runs are used up, make new runs at the
-recommended setting:</p>
-<pre><code class="language-matlab">% After &quot;stop&quot;
+<p>When the advice is to stop, or the 30 runs of <code>MaxRuns</code> are used up, make new runs at
+the recommended setting:</p>
+<pre><code class="language-matlab">% After &quot;stop&quot; or &quot;budget&quot;
 plan = patworks.doe.addRuns(plan, repmat(next.Best.Setting, 3, 1), Type=&quot;confirmation&quot;);
 patworks.doe.exportPlan(plan, &quot;round&quot; + max(plan.RoundNumber) + &quot;.csv&quot;, ResponseNames=names, Rounds=&quot;last&quot;);
 save(&quot;study.mat&quot;, &quot;plan&quot;, &quot;names&quot;, &quot;ask&quot;)</code></pre>
@@ -1129,7 +1129,7 @@ run has come near. How often such a stop was wrong in simulations, for a gain of
 </table>
 <p>Most wrong stops had missed a second peak, and then often by a lot: 20 to 30 % of the
 range. The others were near misses, mostly by 11 to 15 %. Among processes with two
-peaks and no gap run, about 20 to 40 of 100 stops were wrong. What helped was a gap run in every round of 3
+peaks and no gap run, 11 of 50 stops were wrong. What helped was a gap run in every round of 3
 from the beginning. You can also add runs of your own in the largest gaps (<code>addRuns</code>
 takes a table with your settings), but this is no safeguard: in our simulations a last
 round of 3 runs far away caught a wrong stop no more often than one more ordinary
@@ -1159,20 +1159,23 @@ elsewhere then stays unseen. So in a round of 3 or more runs the last one is pla
 where it fills the largest gap between all runs so far. Its <code>Kind</code> in
 <code>next.Details</code> is <code>&quot;spread&quot;</code>. It is often a poor run by itself; that is its job.</p>
 <p>This applies to one response to maximise or minimise without limits, the case that
-was tested. We ran <code>suggestRuns</code> in 660 simulated experiments with rounds of 3, each
+was tested. We ran <code>suggestRuns</code> in 488 simulated experiments with rounds of 3, each
 with and without it:</p>
 <table>
-<thead><tr><th></th><th>With gap run</th><th>Without</th></tr></thead>
+<thead><tr><th>Wrong stops</th><th>With gap run</th><th>Without</th></tr></thead>
 <tbody>
-<tr><td>Wrong stops</td><td>6 of 201</td><td>19 of 261</td></tr>
-<tr><td>- on surfaces with two peaks</td><td>5 of 47</td><td>12 of 56</td></tr>
+<tr><td>288 experiments of 24 to 35 runs, on new examples of the kinds of surface for which this run was developed</td><td>3 of 118</td><td>17 of 158</td></tr>
+<tr><td>200 experiments of 16 to 26 runs, on other surfaces</td><td>2 of 66</td><td>1 of 80</td></tr>
+<tr><td>All together</td><td>5 of 184</td><td>18 of 238</td></tr>
+<tr><td>- of these on surfaces with two peaks</td><td>4 of 45</td><td>11 of 50</td></tr>
 </tbody>
 </table>
+<p>On the first set it made wrong stops rarer; on the second no gain was seen. It is on
+by default because a wrong stop usually costs more than a run or two.</p>
 <p>It costs one or two runs more before the advice to stop, which also comes less often. The
 setting found at the end was about as good on average. On surfaces with one skewed peak
-it was about 1 % of the range worse. The gain shows in experiments of 24 runs or more:
-with 16 to 18 runs, 1 of 17 stops was wrong with it and 1 of 24 without. For so few runs,
-or when you know that there is one peak only, <code>GapRun=false</code> is a fair choice. Only
+it was about 1 % of the range worse. When you have fewer than about 20 runs, or know that
+there is one peak only, <code>GapRun=false</code> is a fair choice. Only
 rounds of 3 were simulated; larger rounds have one such run too. <code>GapRun=false</code>
 switches it off. With limits, a target, several goals, or rounds of one or two runs
 there is no gap run, because this was not tested; there make some runs of your own.</p>

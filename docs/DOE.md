@@ -1145,7 +1145,7 @@ A round can take days, so the work is saved in between. This part is done once:
 factors = patworks.doe.FactorSchema(["Temperature" "pH" "Time"], Bounds=[40 80; 5 8; 20 60]);
 names = ["Yield" "Impurity"];
 ask = {"Goals", ["maximize" "limit"], "Limits", [-Inf Inf; -Inf 1.3], "WorthwhileGain", 1, ...
-    "ResponseUnits", ["%" "mg/L"], "NumRuns", 3};
+    "ResponseUnits", ["%" "mg/L"], "NumRuns", 3, "MaxRuns", 30};
 next = patworks.doe.suggestRuns(factors, [], ask{:});                  % 8 first runs
 plan = patworks.doe.addRuns(factors, next);
 patworks.doe.exportPlan(plan, "round1.csv", ResponseNames=names);
@@ -1200,11 +1200,11 @@ rounds: 12, 26, 62, 83, 96 and 98 %. After the sixth the advice was to stop. You
 numbers will differ. The advice may add that a second-order model describes the runs
 as well; for this invented process that is true.
 
-When the advice is to stop, or your runs are used up, make new runs at the
-recommended setting:
+When the advice is to stop, or the 30 runs of `MaxRuns` are used up, make new runs at
+the recommended setting:
 
 ```matlab
-% After "stop"
+% After "stop" or "budget"
 plan = patworks.doe.addRuns(plan, repmat(next.Best.Setting, 3, 1), Type="confirmation");
 patworks.doe.exportPlan(plan, "round" + max(plan.RoundNumber) + ".csv", ResponseNames=names, Rounds="last");
 save("study.mat", "plan", "names", "ask")
@@ -1349,7 +1349,7 @@ run has come near. How often such a stop was wrong in simulations, for a gain of
 
 Most wrong stops had missed a second peak, and then often by a lot: 20 to 30 % of the
 range. The others were near misses, mostly by 11 to 15 %. Among processes with two
-peaks and no gap run, about 20 to 40 of 100 stops were wrong. What helped was a gap run in every round of 3
+peaks and no gap run, 11 of 50 stops were wrong. What helped was a gap run in every round of 3
 from the beginning. You can also add runs of your own in the largest gaps (`addRuns`
 takes a table with your settings), but this is no safeguard: in our simulations a last
 round of 3 runs far away caught a wrong stop no more often than one more ordinary
@@ -1381,19 +1381,23 @@ where it fills the largest gap between all runs so far. Its `Kind` in
 `next.Details` is `"spread"`. It is often a poor run by itself; that is its job.
 
 This applies to one response to maximise or minimise without limits, the case that
-was tested. We ran `suggestRuns` in 660 simulated experiments with rounds of 3, each
+was tested. We ran `suggestRuns` in 488 simulated experiments with rounds of 3, each
 with and without it:
 
-| | With gap run | Without |
+| Wrong stops | With gap run | Without |
 | --- | --- | --- |
-| Wrong stops | 6 of 201 | 19 of 261 |
-| - on surfaces with two peaks | 5 of 47 | 12 of 56 |
+| 288 experiments of 24 to 35 runs, on new examples of the kinds of surface for which this run was developed | 3 of 118 | 17 of 158 |
+| 200 experiments of 16 to 26 runs, on other surfaces | 2 of 66 | 1 of 80 |
+| All together | 5 of 184 | 18 of 238 |
+| - of these on surfaces with two peaks | 4 of 45 | 11 of 50 |
+
+On the first set it made wrong stops rarer; on the second no gain was seen. It is on
+by default because a wrong stop usually costs more than a run or two.
 
 It costs one or two runs more before the advice to stop, which also comes less often. The
 setting found at the end was about as good on average. On surfaces with one skewed peak
-it was about 1 % of the range worse. The gain shows in experiments of 24 runs or more:
-with 16 to 18 runs, 1 of 17 stops was wrong with it and 1 of 24 without. For so few runs,
-or when you know that there is one peak only, `GapRun=false` is a fair choice. Only
+it was about 1 % of the range worse. When you have fewer than about 20 runs, or know that
+there is one peak only, `GapRun=false` is a fair choice. Only
 rounds of 3 were simulated; larger rounds have one such run too. `GapRun=false`
 switches it off. With limits, a target, several goals, or rounds of one or two runs
 there is no gap run, because this was not tested; there make some runs of your own.

@@ -55,7 +55,7 @@ while true
     sheet = [sheet, array2table(panel(sheet), VariableNames=scoreNames)];
     sheets{end + 1} = sheet;
 end
-%[text] `Kind` says why a brew is proposed: `refine` close to the best setting so far, `explore` where the model still knows little. `Gain` is what the brew is expected to add on average, a worse result counting as zero. It ranks the brews of a round. It is no rule for stopping: a gain can be small because the model is wrong.
+%[text] `Kind` says why a brew is proposed: `refine` close to the best setting so far, `explore` farther away. `Gain` is what the brew is expected to add on average, a worse result counting as zero. It ranks the brews of a round. It is no rule for stopping: a gain can be small because the model is wrong.
 %[text] The work ends here because the coffee is used up, unless the advice was to stop before. With a score from a panel that is the normal end. The scatter of one brew is nearly as large as the improvement we ask for, and then the model is rarely sure enough to advise stopping.
 %%
 %[text] ## 5. Where did the brews go, and what does the model believe?

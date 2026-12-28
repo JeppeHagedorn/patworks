@@ -65,7 +65,7 @@ function result = demoNextRuns(options)
     demoSupport.observe(mode,sheets{1}(:, ["RunID" "Time" "Grind" "Taste"]));
 
     demoSupport.reviewStep(mode,4,"Two rounds, chosen from the results so far", ...
-        "Each round is the same: join the results, ask, add the runs. Kind says why a brew is proposed: refine is close to the best setting so far, explore is where little is known, spread fills the largest gap. Which one would you have chosen yourself?");
+        "Each round is the same: join the results, ask, add the runs. Kind says why a brew is proposed: refine is close to the best setting so far, explore is farther away, spread fills the largest gap. Which one would you have chosen yourself?");
     % @demo 4
     chosen = table();
     for round = 1:2
@@ -82,7 +82,7 @@ function result = demoNextRuns(options)
     demoSupport.observe(mode,chosen);
 
     demoSupport.reviewStep(mode,5,"What to do now", ...
-        "The advice names the chance that nothing better by more than 0.3 is left. It is a judgement of the model and no proof. Compare the error of the second-order model on these brews with step 2. Would you brew another round, or confirm the setting?");
+        "The advice names the chance that nothing better by more than 0.3 is left. It is a judgement of the model and no proof. The table compares the two models on left-out brews, as in step 2: does the second-order model still serve? Would you brew another round, or confirm the setting?");
     % @demo 5
     [results, ~, plan] = patworks.doe.joinResults(plan, sheets);
     next = patworks.doe.suggestRuns(plan, results, ask{:});

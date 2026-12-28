@@ -78,9 +78,10 @@ function next = suggestRuns(experiment, results, options)
     %                      "wait", "stop" and "budget". You may change it before
     %                      addRuns
     %       Details      - table per suggested run: Kind ("start", "refine" near
-    %                      the recommended setting, "explore", "repeat", or
-    %                      "spread" for the run in the largest gap), Gain (expected
-    %                      improvement; see Notes), LimitChance, Reason
+    %                      the recommended setting, "explore" farther from it,
+    %                      "repeat", or "spread" for the run in the largest gap),
+    %                      Gain (expected improvement; see Notes), LimitChance,
+    %                      Reason
     %       Predicted, Lower, Upper - runs by responses: prediction and range of
     %                      one new run; NaN for first runs
     %       Best         - the setting recommended now: struct with Setting,
@@ -153,14 +154,15 @@ function next = suggestRuns(experiment, results, options)
     %       Gap run. The last run of a round of 3 or more is placed where it brings
     %       the region closest to its nearest run (Kind "spread"). It follows no
     %       result, so its Gain is often small; make it all the same. In simulations
-    %       (660 problems, rounds of 3) it made false stops rarer, 6 of 201 against
-    %       19 of 261, and cost one or two runs more before stopping. The setting
-    %       found was as good on average, but about 1 % of the range worse on
-    %       surfaces with one skewed peak. No gain was seen in experiments of 16 to
-    %       18 runs. A narrow peak can still lie in a gap. Larger rounds have one
-    %       gap run too, which was not tested. With limits, a target, several goals,
-    %       or rounds of 1 or 2 runs there is none. You may change GapRun from round
-    %       to round.
+    %       (488 problems, rounds of 3) it made false stops rarer, 5 of 184 against
+    %       18 of 238, and cost one or two runs more before stopping. The gain came
+    %       from 288 surfaces of the kinds for which it was developed; on 200
+    %       others none was seen (2 of 66 against 1 of 80).
+    %       The setting found was as good on average, but about 1 % of the range
+    %       worse on surfaces with one skewed peak. A narrow peak can still lie in a
+    %       gap. Larger rounds have one gap run too, which was not tested. With
+    %       limits, a target, several goals, or rounds of 1 or 2 runs there is none.
+    %       You may change GapRun from round to round.
     %
     %       Fewer results than 5, or one more than there are factors, are too few
     %       for a model. The first runs are max(6, 2p+2) for p factors, a mixture

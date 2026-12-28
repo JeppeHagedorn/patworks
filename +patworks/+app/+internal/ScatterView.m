@@ -195,6 +195,7 @@ classdef ScatterView < handle
         InfoLabel
         PromptLabel
         Legend = []
+        LegendNames = strings(1, 0)        % What a legend below the plot was measured with
         LegendHeld (1,1) logical = false   % holdLegend: entries wait for the release
         LegendStale (1,1) logical = false  % A change waits for the release
         Headroom = zeros(1, 0)             % Y limits set to make room for the legend (empty: none)
@@ -1082,6 +1083,14 @@ classdef ScatterView < handle
             end
             if obj.LegendLocation == "layout"
                 obj.wrapLegend(keys(keys ~= obj.SelectedKey));
+                names = strings(1, numel(keys));
+                for k = 1:numel(keys)
+                    names(k) = keys(k).DisplayName;
+                end
+                if ~isempty(obj.LegendNames) && ~isequal(names, obj.LegendNames)
+                    T.measureLegend(obj.Legend);
+                end
+                obj.LegendNames = names;
             end
             obj.placeLegend(true);
         end

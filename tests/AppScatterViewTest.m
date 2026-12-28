@@ -454,6 +454,10 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             view.highlight(2);
             testCase.verifyEqual(legends.NumColumns, columns);
             testCase.verifyNumElements(legends.String, 5);
+            box = getpixelposition(legends);
+            patworks.app.internal.AppTheme.measureLegend(legends);
+            again = getpixelposition(legends);
+            testCase.verifyEqual(box(3:4), again(3:4), AbsTol=1.5, 'It has the size of its new entries.');
         end
 
         function noSampleLiesUnderTheLegend(testCase)

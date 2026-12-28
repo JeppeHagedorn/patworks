@@ -20,8 +20,9 @@ All notable changes to **PATworks** are documented in this file.
 
 ### Upgrading from 1.3.0
 No public function, option or property was removed or renamed, and no model gives
-other numbers. Results columns named `RoundNumber`, `State` or `Note` now have a
-meaning of their own; rename a response with such a name. See "Changed".
+other numbers. Columns named `RoundNumber`, `State` or `Note` in a results file now
+have a meaning of their own; rename a column that you use for something else. See
+"Changed".
 
 ### Added
 - `patworks.doe.suggestRuns` suggests which run to make next from the results so
@@ -34,7 +35,8 @@ meaning of their own; rename a response with such a name. See "Changed".
 - In rounds of 3 or more runs `suggestRuns` keeps the last one for the largest
   gap between all runs, in case there is a second peak (`GapRun`, default true;
   one response to maximize or minimize, no limits). In simulations this made
-  wrong advice to stop rarer, for one or two runs more per experiment. The plan
+  wrong advice to stop rarer on some kinds of surface and made no difference on
+  others, for one or two runs more per experiment. The plan
   remembers the run in `History.GapRun`.
 - `patworks.app.ResponseSurface`: page Next runs. It suggests the next runs for
   your goals, says in one sentence what to do now, takes their results and
@@ -77,7 +79,8 @@ meaning of their own; rename a response with such a name. See "Changed".
   happens when they differ), takes the state of a run (failed, withdrawn,
   skipped) from the column `State`, and returns the plan with `RunStates` and
   `MadeRuns`, the settings really used, as third output.
-- `patworks.doctor` finds empty files: the new field `DamagedFiles` names them,
+- `patworks.doctor` finds empty files among the few core files it checks: the
+  new field `DamagedFiles` names them,
   and `Status` is then "incomplete".
 - CI: a push with `[gallery]` also takes pictures of every app window on
   Windows (four jobs, artifacts `app-gallery-windows-1` to `-4`).
@@ -88,6 +91,17 @@ meaning of their own; rename a response with such a name. See "Changed".
 - A results column named `RoundNumber`, `State` or `Note` is no longer read as a
   response by `joinResults`, and `exportPlan` does not take these names, nor
   `WholePlot`, as `ResponseNames`.
+- A column `State` in a results file may hold only made, failed, withdrawn or
+  skipped, or be empty, also when `ResponseNames` is given. Other text is the
+  error `patworks:doe:RunState`, and results of failed, withdrawn and skipped
+  runs are not used. Before, `joinResults` ignored such a column.
+- In comma-separated files `joinResults` also refuses a row with too few cells
+  when its `Note` ends in a digit and a whole number follows: a decimal comma
+  cannot be told from a missing cell there. Put the note in quotation marks or
+  add the missing commas.
+- `patworks.app.ResponseSurface` refuses a sheet of confirmation runs with a
+  factor cell that is no setting ("about 62"), and says which. The setting used
+  counts when the runs are added to the data.
 - The text of the warning `patworks:doe:SettingsDiffer`.
 - The two experiment windows no longer read columns named `RoundNumber`, `State`
   or `Note` as responses, and `Experiment` does not take these names for new
@@ -98,6 +112,9 @@ meaning of their own; rename a response with such a name. See "Changed".
 ### Fixed
 - `VIPSelector` and `SRSelector` accept a model whose last pipeline step is
   itself a pipeline.
+- In MATLAB Online and on Linux, legend entries below the plots of
+  `patworks.app.ResponseSurface` and `Classification` no longer run into each
+  other after entries are added or get longer.
 
 ## [1.3.0] - 2026-12-27
 
