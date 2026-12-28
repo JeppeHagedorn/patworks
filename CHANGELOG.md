@@ -37,7 +37,8 @@ All notable changes to **PATworks** are documented in this file.
   the loop with run sheets, states of a run, days, limits, when to stop, and
   what is not offered. The glossary has a section on experiments in rounds.
 - Lesson `experimentalOptimization` (simulated coffee) and `demoNextRuns`, both
-  with a case where a classical plan serves as well.
+  with a case where a classical plan serves as well. `demoExperimentWindows` has
+  a step on the page Next runs.
 - The skill `patworks-matlab` covers choosing the next runs.
 - `patworks.doe.GaussianProcessModel`: a smooth model of an experiment without a
   stated formula, for responses with ridges, plateaus or several peaks. It

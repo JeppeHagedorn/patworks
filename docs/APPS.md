@@ -1255,6 +1255,8 @@ close(app)
 
 #### Next runs
 
+![The page Next runs with three suggested runs for the simulated example: what to do now in bold on top, the yield along each factor with the range of a new run, the progress of the best result, and the table of the runs to make.](figures/apps/next-runs.png)
+
 The page Next runs is for experiments that go on in small rounds: a few runs,
 their results, and the question what to do now. The bold sentence on top always
 answers it. The page asks `patworks.doe.suggestRuns`, with the goals and limits of
@@ -1266,14 +1268,17 @@ the page Goals.
    also not when you open the page or add runs.
 2. **Read the answer.** The table lists the runs to make with the 95 % range that
    is expected for the response shown. Select a run to read why it was chosen.
-   In a round of three or more with one goal and no limits, the last run fills
-   the largest gap between all runs (*fill gap*), in case there is a second peak.
+   In a round of three or more, with one response to be high or low and no limits,
+   the last run fills the largest gap between all runs (*fill gap*), in case there is
+   a second peak.
    It often looks poor. Make it all the same: it makes a wrong advice to stop
    rarer. If your laboratory needs another setting, type it into the table.
 3. **Make the runs.** Type their results into the table, or press **Save sheet...**
    and later **Read results...**. In the column State choose *failed* when nothing
-   usable came out, *withdrawn* when a result is doubtful and *skipped* when the
-   run will not be made. If the sheet names another setting, that one counts.
+   usable came out, *withdrawn* when you know that a result is wrong, such as a
+   mixed-up sample, and *skipped* when the run will not be made. Do not withdraw a
+   result only because it surprises you; repeat the run. If the sheet names another
+   setting, that one counts.
 4. **Add to the data.** All pages then use the new runs. Untick **This round is
    another day** when they were made together with the last runs. A run without a
    result stays in the plan as waiting. Its result can come in later with **Read
@@ -1285,7 +1290,8 @@ the page Goals.
 
 **A gain worth a run** is the smallest improvement that is worth more runs to you.
 There is advice to stop only when you type it, and then only when two rounds in a
-row leave little chance of such a gain. The grey number in the empty field is the
+row leave little chance of such a gain ([how often it was wrong in
+simulations](DOE.md#when-to-stop)). The grey number in the empty field is the
 scatter of one run: with a smaller gain the advice hardly ever comes. With several
 goals, for a target and in some other cases there is no advice to stop, because
 none has been tested; the text says so. The advice is a judgement of the model. A
@@ -1304,8 +1310,9 @@ Good to know:
 - The page uses a smooth model of its own (`patworks.doe.GaussianProcessModel`).
   Its best setting can differ from that of the page Goals. Under the title of the
   curves stands how well it predicts runs that were left out, beside the quadratic
-  model. When the quadratic model does better, the advice says that the pages
-  Goals, Model and Confirm serve as well.
+  model. When the quadratic model does at least as well for every response with a goal
+  or limit, and explains the runs well (R² above 0.9 on left-out runs), the advice
+  says that the pages Goals, Model and Confirm serve as well.
 - Confirmation runs planned with **Confirm the best setting** are compared with
   this smooth model, and the verdict says so.
 - When you change a goal, the suggested runs stay, because you may be making them
@@ -1389,7 +1396,8 @@ Their scripts use the same variable names, so one can follow the other in one
 file: the first makes `plan` and `results`, and the second starts from them.
 
 `demoExperimentWindows` goes the whole way on a simulated process, from the
-factors to three confirmation runs, and compares the scripts with the windows.
+factors to a suggested next run and three confirmation runs, and compares the
+scripts with the windows.
 `demoExperimentWindows(Visible="on", KeepOpen=true)` leaves both windows open to
 try. The [experimental design
 lesson](../examples/learn/experimentalDesignPlanning.m) explains each step with

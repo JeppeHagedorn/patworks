@@ -221,8 +221,9 @@ stopping. [Which run next?](DOE.md#the-loop)
 a *pending* run). No new run is proposed close to it.
 [What happened to a run](DOE.md#what-happened-to-a-run)
 
-**Gap run.** The last run of a round of three or more. It goes into the largest gap
-between all runs so far, in case there is a second peak (`Kind` is `"spread"`).
+**Gap run.** The last run of a round of three or more, when one response is to be
+maximised or minimised and there are no limits. It goes into the largest gap between
+all runs so far, in case there is a second peak (`Kind` is `"spread"`).
 [Largest gap](DOE.md#one-run-of-the-round-for-the-largest-gap)
 
 **Worthwhile gain.** The smallest improvement that is worth more runs to you, in

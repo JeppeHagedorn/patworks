@@ -66,8 +66,9 @@ they were actually made.</strong></p>
 </table>
 <p>Two windows do the same without code: <a href="APPS.html#experiment">Experiment</a> plans the
 runs and shows what a plan can detect, and <a href="APPS.html#response-surface">Response
-surface</a> finds and checks the best setting. Both write
-the script of what you did.</p>
+surface</a> finds and checks the best setting. Its page <a href="APPS.html#next-runs">Next
+runs</a> also suggests which runs to make next and says when it is
+reasonable to stop. Both windows write the script of what you did.</p>
 <p>A usual path is to screen many factors, to fit a response surface in the two to
 four that matter, and to confirm the chosen setting with new runs. If the runs come
 in small rounds anyway, or if a second-order model may not fit, go in rounds instead:
@@ -906,6 +907,9 @@ ask again. Behind it is a smooth model of the results
 (<a href="#use-the-smooth-model-by-itself"><code>GaussianProcessModel</code></a>) that needs no formula.
 From the model it works out where a new run is likely to improve the best setting,
 and prefers those places. This is called <em>Bayesian optimisation</em>.</p>
+<p><strong>Without code:</strong> the page <a href="APPS.html#next-runs">Next runs</a> of the Response surface
+window does the same, once the first runs have results. What this section says about
+plans, days, limits and stopping holds there too.</p>
 <h3 id="plan-or-one-round-after-another">Plan, or one round after another?</h3>
 <p>Decide this before the first run. Take a <strong>plan for a second-order model</strong>
 (<a href="#let-patworks-suggest-the-design"><code>suggestDesign</code></a>) if</p>
@@ -985,8 +989,9 @@ if height(next.Settings) &gt; 0                                           % none
     patworks.doe.exportPlan(plan, file, ResponseNames=names, Rounds=&quot;last&quot;);
 end
 save(&quot;study.mat&quot;, &quot;plan&quot;, &quot;names&quot;, &quot;ask&quot;)</code></pre>
-<p><code>next.Advice</code> says what to do now. It begins with the action: make these runs, add
-the missing results first, stop, or confirm. <code>next.Settings</code> are the runs,
+<p><code>next.Advice</code> says what to do now. It begins with the action (make these runs, add
+the missing results first, stop, or confirm), or with a warning when the numbers
+cannot be trusted yet; the action then follows it. <code>next.Settings</code> are the runs,
 <code>next.Details</code> says for each why it is proposed, and <code>next.Best.Setting</code> is the
 setting recommended now. You may change <code>next.Settings</code> before <code>addRuns</code>, for
 instance to a value that your equipment can really hold. If you run the script
@@ -1115,30 +1120,36 @@ nobody advises you to stop.</p>
 run has come near. How often such a stop was wrong in simulations, for a gain of
 10 % of the range and without limits:</p>
 <table>
-<thead><tr><th>Runs</th><th>Wrong stops</th></tr></thead>
+<thead><tr><th>Runs in each round</th><th>Wrong stops</th></tr></thead>
 <tbody>
-<tr><td>Rounds of 3 with a <a href="#one-run-of-the-round-for-the-largest-gap">gap run</a> in every round</td><td>fewer than 5 of 100</td></tr>
-<tr><td>Other rounds, and one run at a time</td><td>5 to 10 of 100</td></tr>
+<tr><td>3, with a <a href="#one-run-of-the-round-for-the-largest-gap">gap run</a> in every round</td><td>fewer than 5 of 100</td></tr>
+<tr><td>3 without it, or 1</td><td>5 to 10 of 100</td></tr>
+<tr><td>Other numbers</td><td>not simulated</td></tr>
 </tbody>
 </table>
 <p>Nearly all wrong stops had missed a second peak, and then by a lot: typically by a
 quarter of the range or more. Among processes with two peaks and no gap run, about
-20 to 40 of 100 stops were wrong. So if a second peak is plausible in your process,
-make a few runs far from the recommended setting before you stop. <code>addRuns</code> takes a
-table with settings of your own.</p>
+20 to 40 of 100 stops were wrong. What helped was a gap run in every round of 3
+from the beginning. You can also add runs of your own in the largest gaps (<code>addRuns</code>
+takes a table with your settings), but this is no safeguard: in our simulations a last
+round of 3 runs far away caught a wrong stop no more often than one more ordinary
+round did.</p>
 <ul>
-<li><strong>The advice often does not come.</strong> In half to two thirds of the simulated
-experiments the runs were used up first. With a gain smaller than the scatter of
-one run it hardly ever comes. Then <code>MaxRuns</code> ends the work, and the chance tells
-you what you leave open.</li>
+<li><strong>The advice often does not come.</strong> In about 50 to 60 of 100 simulated experiments
+the runs were used up first, and in about 70 of 100 with a gap run in every round.
+With a gain smaller than the scatter of one run it hardly ever comes. Then
+<code>MaxRuns</code> ends the work, and the chance tells you what you leave open.</li>
 <li><code>Details.Gain</code> is the improvement expected from a run. It ranks the runs of a
 round. Do not stop because it is small.</li>
 <li><strong>With a limit</strong> on another response, 2 of 64 stops were wrong by more than the
 gain, and at 8 of 64 the recommended setting broke the limit by more than 1 % of the
-range. Look at the limited response in the confirmation runs too.</li>
-<li>The advice is given only where it was tested: one response to maximise or
-minimise, limits on at most one other response, up to 6 factors, and up to 3 with
-a limit. With several goals or a target you see the chance and decide yourself.</li>
+range. This was measured with one run per round, 2 or 3 factors and no shifts
+between days. Rounds of several runs with a limit, as in the example above, were not
+tested. Look at the limited response in the confirmation runs too.</li>
+<li>The advice is given only for kinds of question that were tested: one response to
+maximise or minimise, limits on at most one other response, up to 6 factors, and up
+to 3 with a limit. With several goals or a target you see the chance and decide
+yourself.</li>
 <li>The advice is also held back while the model predicts the runs no better than
 their average, or was wrong about the results of 3 of the last 6 rounds.</li>
 </ul>
@@ -1149,11 +1160,12 @@ where it fills the largest gap between all runs so far. Its <code>Kind</code> in
 <code>next.Details</code> is <code>&quot;spread&quot;</code>. It is often a poor run by itself; that is its job.</p>
 <p>This applies to one response to maximise or minimise without limits, the case that
 was tested. We simulated 756 experiments with rounds of 3, each with and without it:
-about 1 of 100 stops was wrong with the gap run and about 5 of 100 without. An experiment needed about one
-run more before it stopped. On ridges and on surfaces with one peak the setting
-found was not measurably worse. <code>GapRun=false</code> switches it off. With limits, a
-target, several goals, or rounds of one or two runs there is no gap run, because
-this was not tested; there make some runs of your own.</p>
+about 1 of 100 stops was wrong with the gap run and about 5 of 100 without. With it an
+experiment needed about one run more, and the advice to stop came less often. On
+ridges and on surfaces with one peak the setting found was not measurably worse. Only
+rounds of 3 were simulated; larger rounds have one such run too. <code>GapRun=false</code>
+switches it off. With limits, a target, several goals, or rounds of one or two runs
+there is no gap run, because this was not tested; there make some runs of your own.</p>
 <p>The idea of spending a part of each round on spreading out comes from
 <a href="https://doi.org/10.1021/acs.jcim.4c02240">ProcessOptimizer</a> (Bertelsen et al. 2025)
 and from <a href="https://browniebee.io/">Brownie Bee</a>, a web page built on it for people who
@@ -1168,7 +1180,7 @@ clear lack of fit. It predicts like a response surface model, and <code>findBest
 smooth.LengthScales                                % short: the response changes fast
 smooth.LeaveOneOut.R2                              % each run predicted from the others</code></pre>
 <p>With few and noisy runs its ranges are somewhat too narrow: ranges of 95 % held the
-true value in 86 to 92 % of the simulated cases. <code>next.ModelCheck</code> compares its
+result of a new run in 86 to 92 % of the simulated cases. <code>next.ModelCheck</code> compares its
 error on left-out runs with that of a second-order model, once there are at least 5
 runs more than terms. <code>QuadraticServes=&quot;yes&quot;</code> means that the simpler model serves as
 well. "no" is weak evidence: with noisy runs placed by <code>suggestRuns</code>, most processes

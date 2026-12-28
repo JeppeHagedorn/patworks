@@ -59,8 +59,9 @@ What each function answers:
 
 Two windows do the same without code: [Experiment](APPS.md#experiment) plans the
 runs and shows what a plan can detect, and [Response
-surface](APPS.md#response-surface) finds and checks the best setting. Both write
-the script of what you did.
+surface](APPS.md#response-surface) finds and checks the best setting. Its page [Next
+runs](APPS.md#next-runs) also suggests which runs to make next and says when it is
+reasonable to stop. Both windows write the script of what you did.
 
 A usual path is to screen many factors, to fit a response surface in the two to
 four that matter, and to confirm the chosen setting with new runs. If the runs come
@@ -1085,6 +1086,10 @@ ask again. Behind it is a smooth model of the results
 From the model it works out where a new run is likely to improve the best setting,
 and prefers those places. This is called *Bayesian optimisation*.
 
+**Without code:** the page [Next runs](APPS.md#next-runs) of the Response surface
+window does the same, once the first runs have results. What this section says about
+plans, days, limits and stopping holds there too.
+
 ### Plan, or one round after another?
 
 Decide this before the first run. Take a **plan for a second-order model**
@@ -1180,8 +1185,9 @@ end
 save("study.mat", "plan", "names", "ask")
 ```
 
-`next.Advice` says what to do now. It begins with the action: make these runs, add
-the missing results first, stop, or confirm. `next.Settings` are the runs,
+`next.Advice` says what to do now. It begins with the action (make these runs, add
+the missing results first, stop, or confirm), or with a warning when the numbers
+cannot be trusted yet; the action then follows it. `next.Settings` are the runs,
 `next.Details` says for each why it is proposed, and `next.Best.Setting` is the
 setting recommended now. You may change `next.Settings` before `addRuns`, for
 instance to a value that your equipment can really hold. If you run the script
@@ -1335,29 +1341,35 @@ nobody advises you to stop.
 run has come near. How often such a stop was wrong in simulations, for a gain of
 10 % of the range and without limits:
 
-| Runs | Wrong stops |
+| Runs in each round | Wrong stops |
 | --- | --- |
-| Rounds of 3 with a [gap run](#one-run-of-the-round-for-the-largest-gap) in every round | fewer than 5 of 100 |
-| Other rounds, and one run at a time | 5 to 10 of 100 |
+| 3, with a [gap run](#one-run-of-the-round-for-the-largest-gap) in every round | fewer than 5 of 100 |
+| 3 without it, or 1 | 5 to 10 of 100 |
+| Other numbers | not simulated |
 
 Nearly all wrong stops had missed a second peak, and then by a lot: typically by a
 quarter of the range or more. Among processes with two peaks and no gap run, about
-20 to 40 of 100 stops were wrong. So if a second peak is plausible in your process,
-make a few runs far from the recommended setting before you stop. `addRuns` takes a
-table with settings of your own.
+20 to 40 of 100 stops were wrong. What helped was a gap run in every round of 3
+from the beginning. You can also add runs of your own in the largest gaps (`addRuns`
+takes a table with your settings), but this is no safeguard: in our simulations a last
+round of 3 runs far away caught a wrong stop no more often than one more ordinary
+round did.
 
-- **The advice often does not come.** In half to two thirds of the simulated
-  experiments the runs were used up first. With a gain smaller than the scatter of
-  one run it hardly ever comes. Then `MaxRuns` ends the work, and the chance tells
-  you what you leave open.
+- **The advice often does not come.** In about 50 to 60 of 100 simulated experiments
+  the runs were used up first, and in about 70 of 100 with a gap run in every round.
+  With a gain smaller than the scatter of one run it hardly ever comes. Then
+  `MaxRuns` ends the work, and the chance tells you what you leave open.
 - `Details.Gain` is the improvement expected from a run. It ranks the runs of a
   round. Do not stop because it is small.
 - **With a limit** on another response, 2 of 64 stops were wrong by more than the
   gain, and at 8 of 64 the recommended setting broke the limit by more than 1 % of the
-  range. Look at the limited response in the confirmation runs too.
-- The advice is given only where it was tested: one response to maximise or
-  minimise, limits on at most one other response, up to 6 factors, and up to 3 with
-  a limit. With several goals or a target you see the chance and decide yourself.
+  range. This was measured with one run per round, 2 or 3 factors and no shifts
+  between days. Rounds of several runs with a limit, as in the example above, were not
+  tested. Look at the limited response in the confirmation runs too.
+- The advice is given only for kinds of question that were tested: one response to
+  maximise or minimise, limits on at most one other response, up to 6 factors, and up
+  to 3 with a limit. With several goals or a target you see the chance and decide
+  yourself.
 - The advice is also held back while the model predicts the runs no better than
   their average, or was wrong about the results of 3 of the last 6 rounds.
 
@@ -1370,11 +1382,12 @@ where it fills the largest gap between all runs so far. Its `Kind` in
 
 This applies to one response to maximise or minimise without limits, the case that
 was tested. We simulated 756 experiments with rounds of 3, each with and without it:
-about 1 of 100 stops was wrong with the gap run and about 5 of 100 without. An experiment needed about one
-run more before it stopped. On ridges and on surfaces with one peak the setting
-found was not measurably worse. `GapRun=false` switches it off. With limits, a
-target, several goals, or rounds of one or two runs there is no gap run, because
-this was not tested; there make some runs of your own.
+about 1 of 100 stops was wrong with the gap run and about 5 of 100 without. With it an
+experiment needed about one run more, and the advice to stop came less often. On
+ridges and on surfaces with one peak the setting found was not measurably worse. Only
+rounds of 3 were simulated; larger rounds have one such run too. `GapRun=false`
+switches it off. With limits, a target, several goals, or rounds of one or two runs
+there is no gap run, because this was not tested; there make some runs of your own.
 
 The idea of spending a part of each round on spreading out comes from
 [ProcessOptimizer](https://doi.org/10.1021/acs.jcim.4c02240) (Bertelsen et al. 2025)
@@ -1396,7 +1409,7 @@ smooth.LeaveOneOut.R2                              % each run predicted from the
 ```
 
 With few and noisy runs its ranges are somewhat too narrow: ranges of 95 % held the
-true value in 86 to 92 % of the simulated cases. `next.ModelCheck` compares its
+result of a new run in 86 to 92 % of the simulated cases. `next.ModelCheck` compares its
 error on left-out runs with that of a second-order model, once there are at least 5
 runs more than terms. `QuadraticServes="yes"` means that the simpler model serves as
 well. "no" is weak evidence: with noisy runs placed by `suggestRuns`, most processes
