@@ -26,6 +26,10 @@ function result = directSearch(schema, objective, points, options)
     %                       OBJECTIVE is only asked about allowed settings.
     %       NumStarts     - largest number of starts (default 480)
     %       MaxRounds     - largest number of rounds (default 400)
+    %       ProgressFcn   - function that is called after every round with the
+    %                       struct Round, MaxRounds, NumEvaluated and returns
+    %                       true to stop the search (default []: none). See
+    %                       reportStep
     %
     %   RESULT is a scalar structure:
     %       Coded        - best setting found, coded (1-by-factors)
@@ -97,7 +101,8 @@ function result = directSearch(schema, objective, points, options)
     %   Errors: patworks:doe:NoFeasibleRuns when no row of POINTS is allowed and
     %   has a score. patworks:doe:Constraint when ConstraintFcn is no function
     %   handle or returns another shape. patworks:doe:SearchInput when POINTS or
-    %   the output of OBJECTIVE has the wrong shape.
+    %   the output of OBJECTIVE has the wrong shape. patworks:doe:SearchStopped
+    %   and patworks:doe:ProgressFcn as in reportStep.
     %
     %   References:
     %       Audet, C. and Dennis, J.E. (2006). Mesh adaptive direct search
@@ -112,6 +117,7 @@ function result = directSearch(schema, objective, points, options)
         options.ConstraintFcn = []
         options.NumStarts (1,1) double {mustBeInteger, mustBePositive} = 480
         options.MaxRounds (1,1) double {mustBeInteger, mustBePositive} = 400
+        options.ProgressFcn = []
     end
     stages = struct( ...               % the last stage has no end
         'LastRound', {10, 30, Inf}, ...
@@ -195,6 +201,8 @@ function result = directSearch(schema, objective, points, options)
             stage = stage + 1;
         end
         active = kept(step(kept) >= limits.LastStep);
+        patworks.doe.internal.reportStep(options.ProgressFcn, struct('Round', numRounds, ...
+            'MaxRounds', options.MaxRounds, 'NumEvaluated', numEvaluated));
     end
 
     winner = kept(1);
