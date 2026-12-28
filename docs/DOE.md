@@ -1347,17 +1347,17 @@ run has come near. How often such a stop was wrong in simulations, for a gain of
 | 3 without it, or 1 | 5 to 10 of 100 |
 | Other numbers | not simulated |
 
-Nearly all wrong stops had missed a second peak, and then by a lot: typically by a
-quarter of the range or more. Among processes with two peaks and no gap run, about
-20 to 40 of 100 stops were wrong. What helped was a gap run in every round of 3
+Most wrong stops had missed a second peak, and then often by a lot: 20 to 30 % of the
+range. The others were near misses, mostly by 11 to 15 %. Among processes with two
+peaks and no gap run, about 20 to 40 of 100 stops were wrong. What helped was a gap run in every round of 3
 from the beginning. You can also add runs of your own in the largest gaps (`addRuns`
 takes a table with your settings), but this is no safeguard: in our simulations a last
 round of 3 runs far away caught a wrong stop no more often than one more ordinary
 round did.
 
-- **The advice often does not come.** In about 50 to 60 of 100 simulated experiments
-  the runs were used up first, and in about 70 of 100 with a gap run in every round.
-  With a gain smaller than the scatter of one run it hardly ever comes. Then
+- **The advice often does not come.** With 24 to 35 runs in all, the runs were used up
+  first in about half of the simulated experiments, and in about 60 of 100 with a gap
+  run in every round. With 16 to 18 runs the advice came in only about 1 of 10. With a gain smaller than the scatter of one run it hardly ever comes. Then
   `MaxRuns` ends the work, and the chance tells you what you leave open.
 - `Details.Gain` is the improvement expected from a run. It ranks the runs of a
   round. Do not stop because it is small.
@@ -1381,10 +1381,19 @@ where it fills the largest gap between all runs so far. Its `Kind` in
 `next.Details` is `"spread"`. It is often a poor run by itself; that is its job.
 
 This applies to one response to maximise or minimise without limits, the case that
-was tested. We simulated 756 experiments with rounds of 3, each with and without it:
-about 1 of 100 stops was wrong with the gap run and about 5 of 100 without. With it an
-experiment needed about one run more, and the advice to stop came less often. On
-ridges and on surfaces with one peak the setting found was not measurably worse. Only
+was tested. We ran `suggestRuns` in 660 simulated experiments with rounds of 3, each
+with and without it:
+
+| | With gap run | Without |
+| --- | --- | --- |
+| Wrong stops | 6 of 201 | 19 of 261 |
+| - on surfaces with two peaks | 5 of 47 | 12 of 56 |
+
+It costs one or two runs more before the advice to stop, which also comes less often. The
+setting found at the end was about as good on average. On surfaces with one skewed peak
+it was about 1 % of the range worse. The gain shows in experiments of 24 runs or more:
+with 16 to 18 runs, 1 of 17 stops was wrong with it and 1 of 24 without. For so few runs,
+or when you know that there is one peak only, `GapRun=false` is a fair choice. Only
 rounds of 3 were simulated; larger rounds have one such run too. `GapRun=false`
 switches it off. With limits, a target, several goals, or rounds of one or two runs
 there is no gap run, because this was not tested; there make some runs of your own.

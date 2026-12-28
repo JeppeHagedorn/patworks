@@ -250,8 +250,8 @@ function text = falseStops(facts, peak)
     if gapRuns == "every", number = "fewer than 5"; end
     simulations = "In simulations ";
     if any(facts.Goals.Limited), simulations = "In simulations without limits "; end
-    text = simulations + number + " of 100 such stops were wrong, nearly always because a " + ...
-        "second " + peak + " had been missed, and then by a lot.";
+    text = simulations + number + " of 100 such stops were wrong, most of them because a " + ...
+        "second " + peak + " had been missed, and then often by a lot.";
     if gapRuns == "possible"
         text = text + " Rounds of 3 or more runs keep one run for the largest gap and make this rarer.";
     elseif gapRuns == "off"

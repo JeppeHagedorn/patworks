@@ -29,12 +29,12 @@ meaning of their own; rename a response with such a name. See "Changed".
   now: make runs, add results, stop, or confirm. It takes waiting, failed,
   withdrawn and skipped runs, shifts between days, held factors and declared
   levels into account. Advice to stop needs a `WorthwhileGain`, and it can be
-  wrong, nearly always because of a missed second peak. A plan made for a
+  wrong, most often because of a missed second peak. A plan made for a
   second-order model is often as good; the help says when.
 - In rounds of 3 or more runs `suggestRuns` keeps the last one for the largest
   gap between all runs, in case there is a second peak (`GapRun`, default true;
   one response to maximize or minimize, no limits). In simulations this made
-  wrong advice to stop rarer, for about one run more per experiment. The plan
+  wrong advice to stop rarer, for one or two runs more per experiment. The plan
   remembers the run in `History.GapRun`.
 - `patworks.app.ResponseSurface`: page Next runs. It suggests the next runs for
   your goals, says in one sentence what to do now, takes their results and

@@ -142,8 +142,8 @@ function next = suggestRuns(experiment, results, options)
     %       limits. It is a judgement of the model and no proof. In simulations
     %       without limits and with a gain of 10 % of the range 5 to 10 of 100 such
     %       stops were wrong (one run at a time, or rounds of 3), and fewer than 5
-    %       of 100 when every round of 3 had a gap run. Nearly always a second peak
-    %       had been missed, and then the loss was large. With a limit, rounds of
+    %       of 100 when every round of 3 had a gap run. Most of them had missed a
+    %       second peak, often with a large loss. With a limit, rounds of
     %       several runs and shifts between days were not tested. With a gain below
     %       the scatter of one run the advice hardly ever comes; then MaxRuns ends
     %       the work.
@@ -153,9 +153,11 @@ function next = suggestRuns(experiment, results, options)
     %       Gap run. The last run of a round of 3 or more is placed where it brings
     %       the region closest to its nearest run (Kind "spread"). It follows no
     %       result, so its Gain is often small; make it all the same. In simulations
-    %       (756 problems, rounds of 3) it made false stops rarer, 0.8 % (standard
-    %       error 0.4) against 5.4 % (1.2), and cost about one run more before
-    %       stopping. A narrow peak can still lie in a gap. Larger rounds have one
+    %       (660 problems, rounds of 3) it made false stops rarer, 6 of 201 against
+    %       19 of 261, and cost one or two runs more before stopping. The setting
+    %       found was as good on average, but about 1 % of the range worse on
+    %       surfaces with one skewed peak. No gain was seen in experiments of 16 to
+    %       18 runs. A narrow peak can still lie in a gap. Larger rounds have one
     %       gap run too, which was not tested. With limits, a target, several goals,
     %       or rounds of 1 or 2 runs there is none. You may change GapRun from round
     %       to round.
