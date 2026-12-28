@@ -7690,6 +7690,9 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
     % The legend of an own plot, made once and then changed in place. It lies
     % below the plot, because inside it would hide a part of the map; its
     % number of entries and columns must not change while a slider moves.
+    % On Linux, so in MATLAB Online too, MATLAB keeps the column widths and
+    % row heights it measured first, so added entries overlap: a new legend
+    % takes the place of one with another number of entries.
     % SAMPLEWIDTH: a dashed line needs more than the 14 pixels of a dot.
     S = patworks.plotting.Style;
     if nargin < 5
@@ -7700,6 +7703,9 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
     end
     for k = 1:numel(handles)
         handles(k).DisplayName = labels(k);
+    end
+    if ~isempty(lgd) && isvalid(lgd) && numel(lgd.String) ~= numel(labels)
+        delete(lgd);
     end
     if isempty(lgd) || ~isvalid(lgd)
         lgd = legend(ax, handles, cellstr(labels), 'Location', 'southoutside', 'Orientation', 'horizontal', ...
