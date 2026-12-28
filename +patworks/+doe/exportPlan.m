@@ -31,7 +31,10 @@ function destination=exportPlan(plan,filename,options)
     %       For a plan with rounds, or with states of runs read by joinResults,
     %       the JSON file also has RoundNumber, RunStates, MadeRuns and History,
     %       and its FormatVersion is "2.1" instead of "2.0". The first three
-    %       are in standard order.
+    %       are in standard order. Runs holds the planned settings, MadeRuns
+    %       those that were used. With rounds, ConstraintFunction is the text of
+    %       the condition that new runs must keep now ("" for none); Provenance
+    %       tells how design made the first round.
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -83,6 +86,10 @@ function destination=exportPlan(plan,filename,options)
             value=struct('FormatVersion',"2.0",'Factors',plan.Schema.toStruct(), ...
                 'Model',plan.Model,'Terms',plan.Terms,'ModelInfo',plan.ModelInfo, ...
                 'Provenance',provenance,'Diagnostics',diagnosed);
+            for name=plan.Schema.Names                % the sheet has those of MadeRuns
+                settings=plan.PhysicalRuns.(name);
+                sheet.(name)=settings(plan.RunOrder);
+            end
             value.Runs=num2cell(table2struct(sheet));
             value.CodedRuns=num2cell(table2struct(plan.CodedRuns));
             value.CodedRunOrder="StandardOrder";
@@ -109,7 +116,13 @@ function value=addRounds(value,plan)
     % entry, so they are cells.
     present=isfield(plan,{'RoundNumber','RunStates','MadeRuns','History'});
     if any(present), value.FormatVersion="2.1"; end
-    if present(1), value.RoundNumber=num2cell(plan.RoundNumber); end
+    if present(1)
+        value.RoundNumber=num2cell(plan.RoundNumber);
+        value.ConstraintFunction="";
+        if isfield(plan,'Region') && ~isempty(plan.Region.ConstraintFcn)
+            value.ConstraintFunction=string(func2str(plan.Region.ConstraintFcn));
+        end
+    end
     if present(2), value.RunStates=cellstr(plan.RunStates); end
     if present(3), value.MadeRuns=num2cell(table2struct(plan.MadeRuns)); end
     if ~present(4), return; end

@@ -281,6 +281,16 @@ classdef DOEAddRunsTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(plan.PhysicalRuns), 5);
             plan = patworks.doe.addRuns(schema, hot, ConstraintFcn=mild);
             testCase.verifyEqual(plan.Provenance.ConstraintFunction, string(func2str(mild)));
+            % A plan of design keeps the story of its first round; the record
+            % names the condition that holds now.
+            for first = {processPlan(), patworks.doe.design(schema, ...
+                    ConstraintFcn=@(runs) runs.Temperature + 10*runs.pH <= 150)}
+                plan = patworks.doe.addRuns(first{1}, hot, ConstraintFcn=mild);
+                testCase.verifyEqual(plan.Provenance, first{1}.Provenance);
+                testCase.verifyEqual(conditionInRecord(testCase, plan), string(func2str(mild)));
+            end
+            plan = patworks.doe.addRuns(processPlan(), hot);
+            testCase.verifyEqual(conditionInRecord(testCase, plan), "");
         end
         function plansOfEarlierVersions(testCase)
             mild = @(runs) runs.pH <= 7;
@@ -340,7 +350,9 @@ classdef DOEAddRunsTest < matlab.unittest.TestCase
             plan = patworks.doe.addRuns(before, settings([50; 60], [6; 6]), Randomize=false);
             plan = patworks.doe.addRuns(plan, settings(70, 6));
             plan.RunStates(5) = "failed";
+            plan.MadeRuns.Temperature(5) = 52;
             sheet = patworks.doe.planRunSheet(plan);
+            testCase.verifyEqual(sheet.Temperature, [20; 80; 20; 80; 52; 60; 70]);
             testCase.verifyEqual(string(sheet.Properties.VariableNames), ["RunID", "RoundNumber", "Block", ...
                 "StandardOrder", "RunOrder", "RunType", "ReplicateGroup", "ReplicateIndex", ...
                 "Temperature", "pH", "State", "Note"]);
@@ -374,6 +386,7 @@ classdef DOEAddRunsTest < matlab.unittest.TestCase
                 "RUN-000006,2,2,6,6,suggested,6,1,60,6,,,"]);
             file = fullfile(folder, 'plan.json');
             testCase.verifyError(@() patworks.doe.exportPlan(plan, file, Rounds="last"), 'patworks:doe:Rounds');
+            plan.MadeRuns.Temperature(5) = 58;
             patworks.doe.exportPlan(plan, file);
             saved = jsondecode(fileread(file));
             testCase.verifyEqual(string(saved.FormatVersion), "2.1");
@@ -381,6 +394,7 @@ classdef DOEAddRunsTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(saved.RunStates), plan.RunStates);
             testCase.verifyEqual([saved.MadeRuns.Temperature].', plan.MadeRuns.Temperature);
             testCase.verifyEqual([saved.Runs.RoundNumber].', plan.RoundNumber(plan.RunOrder));
+            testCase.verifyEqual([saved.Runs.Temperature].', plan.PhysicalRuns.Temperature(plan.RunOrder));
             entry = saved.History;
             testCase.verifyEqual(string(entry.RunIDs), plan.RunIDs(5:6));
             testCase.verifyEqual(entry.Predicted, [62 285; 66 360]);
@@ -442,6 +456,14 @@ function next = suggested(temperature, pH)
     next = struct('Status', "continue", 'Settings', settings(temperature, pH), ...
         'Stop', struct('Chance', 0.41), 'Model', doetest.ProcessModelStandIn(), ...
         'Question', struct('Goals', ["maximize", "limit"], 'WorthwhileGain', 1), 'ConstraintFcn', []);
+end
+
+function text = conditionInRecord(testCase, plan)
+    folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+    file = fullfile(folder, 'plan.json');
+    patworks.doe.exportPlan(plan, file);
+    saved = jsondecode(fileread(file));
+    text = string(saved.ConstraintFunction);
 end
 
 function text = labelText(labels)

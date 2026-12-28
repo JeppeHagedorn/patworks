@@ -25,15 +25,21 @@ function sheet=planRunSheet(plan,options)
     %       RunType        - "design", "center" or "forced"; for runs of
     %                        addRuns "suggested", "added" or "confirmation"
     %       ReplicateGroup, ReplicateIndex - identical settings share a group
-    %       one column per factor, physical values with units
+    %       one column per factor, physical values with units: the planned
+    %                        setting, or the one that was used (PLAN.MadeRuns)
+    %                        where joinResults has read another
     %       State, Note    - only for a plan with rounds. State holds what the
     %                        plan knows about the run. For a run without a
     %                        result write failed, withdrawn or skipped into it
     %                        and the reason into Note; see joinResults
     %
     %   Notes:
-    %       The factor columns hold the planned settings, also for a run that
-    %       was made at other ones (PLAN.MadeRuns).
+    %       PLAN.PhysicalRuns has the planned settings of all runs in standard
+    %       order, also for a run that was made at another setting.
+    %
+    %       Rounds="last" is the sheet for the next runs. A sheet of all rounds
+    %       repeats the known states and settings of the older runs, whose
+    %       results stay in their own sheets.
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8], Units=["degC",""]);
@@ -62,7 +68,9 @@ function sheet=planRunSheet(plan,options)
         sheet=addvars(sheet,plan.RoundNumber(order),After='RunID',NewVariableNames='RoundNumber');
     end
     numPlanColumns=width(sheet);
-    sheet=[sheet,plan.PhysicalRuns(order,:)];
+    settings=plan.PhysicalRuns;
+    if isfield(plan,'MadeRuns'), settings=plan.MadeRuns; end   % reading the sheet back keeps them
+    sheet=[sheet,settings(order,:)];
     units=[repmat({''},1,numPlanColumns),cellstr(plan.Schema.Units)];
     if hasRounds
         % Before any result column: spreadsheets drop empty cells at the end of
