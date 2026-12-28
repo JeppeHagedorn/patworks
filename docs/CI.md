@@ -167,10 +167,11 @@ written here. Flags can be combined.
 | Flag | Adds | Full suite on `claude/gui-*` |
 | --- | --- | --- |
 | `[full-ci]` | nothing on other branches, whose runs are always full | yes |
-| `[statistics]` | the `statistics` profile (6 more shard jobs) | yes |
-| `[toolboxes]` | the `pct`, `statistics` and `pct-statistics` profiles (18 more shard jobs) | yes |
+| `[statistics]` | the `statistics` profile (8 more shard jobs) | yes |
+| `[toolboxes]` | the `pct`, `statistics` and `pct-statistics` profiles (24 more shard jobs) | yes |
 | `[seed-sweep]` | the `seed-sweep` job: `seedSweep(Offsets=0:19)`, as in the [weekly run](#weekly-robustness-run) | yes |
 | `[package]` | the `package` job | no |
+| `[suggest-runs]` | eight `suggest-runs` jobs: the time of a call of `patworks.doe.suggestRuns`, and 280 simulated experiments compared with the simulation study (`tools/benchmarkSuggestRuns.m`); read the lines `SUGGESTRUNS` in the logs | no |
 | `[gallery]` | the `gallery` job (help examples of `patworks.plot`) and four `app-gallery-windows` jobs ([the app windows on Windows](#the-same-windows-on-windows)) | no |
 
 - Pull requests ignore every flag. Tags ignore the first four: a version tag

@@ -32,6 +32,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`predictionError`](../../+patworks/+doe/predictionError.m) | function | How precisely a plan predicts, over the whole region | `ResidualSD`, `PredictionRuns` |
 | [`ResponseSurfaceModel`](../../+patworks/+doe/ResponseSurfaceModel.m) | class | Fitted polynomial response surface with intervals | `Model`, `Terms`, `WholePlots`, `Blocks`, `BlockEffects` |
 | [`suggestDesign`](../../+patworks/+doe/suggestDesign.m) | function | Suggest a type of plan and a number of runs | `Goal`, `Family`, `Model`, `NumRuns`, `CenterPoints`, `Replicates`, `NumBlocks`, `BlockEffects`, and 5 more |
+| [`suggestRuns`](../../+patworks/+doe/suggestRuns.m) | function | Suggest which run to make next, and say when to stop | `Goals`, `Limits`, `Targets`, `Importance`, `ResponseNames`, `ResponseUnits`, `NumRuns`, `IgnoreAdvice`, and 13 more |
 
 ---
 

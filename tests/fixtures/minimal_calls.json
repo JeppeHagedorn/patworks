@@ -194,6 +194,18 @@
       "dummy": false
     },
     {
+      "name": "patworks.doe.suggestRuns",
+      "args": [
+        "patworks.doe.FactorSchema([\"A\", \"B\"])",
+        "[]"
+      ],
+      "extra": [
+        "Goals",
+        "\"maximize\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.doe.addRuns",
       "args": [
         "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]))",
@@ -2331,6 +2343,10 @@
     {
       "case": "patworks.doe.design/FakeFactors/empty",
       "reason": "[] is the documented default (2); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.suggestRuns/MaxRuns/empty",
+      "reason": "[] is the documented default (no maximum); an empty value is legitimately accepted"
     },
     {
       "case": "patworks.doe.suggestDesign/NumRuns/empty",

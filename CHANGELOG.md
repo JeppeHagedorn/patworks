@@ -5,6 +5,13 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.doe.suggestRuns` suggests which run to make next from the results so
+  far, for one or several goals and with limits, and says in words what to do
+  now: make runs, add results, stop, or confirm. It takes waiting, failed,
+  withdrawn and skipped runs, shifts between days, held factors and declared
+  levels into account. Advice to stop needs a `WorthwhileGain`, and it can be
+  wrong, nearly always because of a missed second peak. A plan made for a
+  second-order model is often as good; the help says when.
 - `patworks.doe.GaussianProcessModel`: a smooth model of an experiment without a
   stated formula, for responses with ridges, plateaus or several peaks. It
   allows for shifts between days (`Blocks`), missing results, categories and

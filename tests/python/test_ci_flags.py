@@ -112,6 +112,17 @@ class CiFlagsTest(unittest.TestCase):
                 self.assertFalse(self.starts(job, "push", "[gallery]", available="false"))
                 self.assertFalse(self.starts(job, "push", "[gallery]", token="true"))
 
+    def test_suggest_runs_benchmark_runs_only_when_asked_for(self):
+        self.assertTrue(self.starts("suggest-runs", "push", "Time it [suggest-runs]"))
+        for message in ("", "suggest-runs", "Fix [full-ci] [gallery] [toolboxes]"):
+            self.assertFalse(self.starts("suggest-runs", "push", message))
+        self.assertFalse(self.starts("suggest-runs", "workflow_dispatch"))
+        self.assertFalse(self.starts("suggest-runs", "pull_request", "[suggest-runs]"))
+        self.assertFalse(self.starts("suggest-runs", "push", "[suggest-runs]", token="true"))
+        for name, other in self.jobs.items():
+            needs = other.get("needs", [])
+            self.assertNotIn("suggest-runs", [needs] if isinstance(needs, str) else needs, name)
+
     def test_windows_gallery_is_four_jobs_that_nothing_waits_for(self):
         job = self.jobs["app-gallery-windows"]
         self.assertEqual(job["needs"], "licence")

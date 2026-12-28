@@ -49,6 +49,7 @@ What each function answers:
 | Which row of my own list of settings is best? | `patworks.doe.optimizeCandidates`, `patworks.doe.desirability` |
 | Where are all specifications met with 90 % probability? | `patworks.doe.designSpaceMC` |
 | Do new runs agree with the model? | `patworks.doe.confirmRuns(model, setting, y)` |
+| Which run next, from the results so far, and when to stop? | `patworks.doe.suggestRuns(plan, results, Goals=G)` |
 | How do I add a round of runs to a plan that is under way? | `patworks.doe.addRuns(plan, newRuns)` |
 | What if the response has a ridge, a plateau or two peaks? | `patworks.doe.GaussianProcessModel(factors, runs, y)` |
 | Which spectrum belongs to which run? | `patworks.doe.joinSpectra` |
