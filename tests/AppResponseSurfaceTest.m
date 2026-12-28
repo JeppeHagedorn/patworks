@@ -216,7 +216,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Axes.Map.Legend.NumColumns, 2);
             app.setMap(["Time" "pH"]);
             testCase.verifyEqual(app.Axes.Map.Legend.NumColumns, 1, 'Best: at Temperature 56.6 degC is long.');
-            verifyMeasured(testCase, app.Axes.Map.Legend, "Best: at Temperature");
+            verifyMeasured(testCase, app.Axes.Map.Legend, "Runs near here: none");
             testCase.verifyEqual(string(fieldnames(app.Slice)), "Temperature");
             testCase.change(app, 'MapAcross', 'pH');   % the two change places
             testCase.verifyEqual(app.MapFactors, ["pH" "Time"]);
