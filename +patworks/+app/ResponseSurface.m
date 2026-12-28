@@ -15,14 +15,17 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %
     %   APP = patworks.app.ResponseSurface() opens a simulated example.
     %
-    %   The window has three pages (the buttons at the top left, or the keys
-    %   1, 2 and 3):
+    %   The window has four pages (the buttons at the top left, or the keys
+    %   1 to 4):
     %       Goals   - set a goal and limits for each response; the map shows
     %                 where they are met, the table the best setting
     %       Model   - which terms the model of a response has, the analysis
     %                 of variance and the residuals
-    %       Confirm - make a few new runs at the setting and compare them
-    %                 with what the model predicts
+    %       Confirm - make a few new runs at the setting, compare them with
+    %                 what the model predicts, and add them to the data
+    %       Next runs - which runs to make next, as patworks.doe.suggestRuns
+    %                 proposes them, a table for their results, and advice on
+    %                 when to stop. Nothing is computed before you ask
     %
     %   Options:
     %       ResponseNames - names of the responses; with a table the columns
@@ -45,7 +48,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %       BlockEffects  - "fixed" or "random" (default "", as planned, and
     %                       "fixed" without a plan)
     %       ConstraintFcn - @(runs) one logical value per row: the settings
-    %                       that can be run (default [], that of the plan)
+    %                       that can be run, in place of the condition of the
+    %                       plan (default [], that of the plan)
     %       VariableName, RunsName, ResultsName - names of your variables in the
     %                       generated code (default "", as passed)
     %       Title         - window title (default "Response surface")
@@ -55,7 +59,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %       Visible       - "on" (default) or "off"
     %
     %   Methods:
-    %       showPage(APP, NAME)       - "goals", "model" or "confirm" (1, 2, 3)
+    %       showPage(APP, NAME)       - "goals", "model", "confirm" or "next"
+    %                                   (1, 2, 3, 4)
     %       selectResponse(APP, NAME) - the response that is shown (up, down)
     %       setGoal(APP, NAME, Goal=, Limits=, Target=, Importance=)
     %       setRequire(APP, WHAT)     - keep the "prediction" or the
@@ -72,6 +77,20 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %       setGrouped(APP, TF)       - account for groups of runs
     %       startConfirmation(APP, M), setConfirmation(APP, VALUES)
     %       saveConfirmationSheet(APP, FILE), readConfirmation(APP, FILE)
+    %       addConfirmation(APP)      - make these runs part of the data
+    %       suggestRuns(APP, N)       - ask for the next N runs (R); cancelSearch
+    %                                   stops it
+    %       setWorthRun(APP, GAIN)    - the smallest gain that is worth a run,
+    %                                   for the advice on when to stop
+    %       selectRun(APP, K), setNextRun(APP, K, SETTING)
+    %       setNextResults(APP, VALUES, States=S)
+    %       saveNextSheet(APP, FILE), readNextResults(APP, FILE) - their run
+    %                                   sheet, also later for results that
+    %                                   are still missing
+    %       addRuns(APP)              - make the suggested runs part of the data
+    %       dropRuns(APP)             - forget the suggested runs
+    %       confirmBest(APP)          - take the setting recommended there to
+    %                                   Confirm
     %       result(APP), generateCode(APP), commit(APP), undo, redo, close
     %       patworks.app.ResponseSurface.pick(...) - open, wait, return result
     %
@@ -94,6 +113,17 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %       After setSlice the map stays where you put it, and showBest brings
     %       it back. With five factors or more it stays until you move it.
     %
+    %       Of a plan with rounds (patworks.doe.addRuns, joinResults) the window
+    %       takes the settings that were really used, and no result of a run
+    %       that failed, was withdrawn or skipped. A run that was made outside
+    %       the range of a factor is left out of the models, which are made for
+    %       the range studied.
+    %
+    %       Next runs uses a smooth model of its own
+    %       (patworks.doe.GaussianProcessModel), so its best setting can differ
+    %       from that of Goals. Confirmation runs planned with confirmBest are
+    %       compared with this smooth model.
+    %
     %   Example:
     %       app = patworks.app.ResponseSurface(Visible="off");
     %       setGoal(app, "Impurity", Limits=[-Inf 1.2]);
@@ -105,7 +135,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %
     %   See also patworks.doe.design, patworks.doe.joinResults,
     %       patworks.doe.fitResponseSurface, patworks.doe.findBestSetting,
-    %       patworks.doe.goalRegion, patworks.doe.confirmRuns
+    %       patworks.doe.goalRegion, patworks.doe.confirmRuns,
+    %       patworks.doe.suggestRuns, patworks.doe.addRuns
 
     properties (Dependent, SetAccess = private)
         Goals         % Table Response, Goal, Low, High, Target, Importance
@@ -119,9 +150,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
     properties (SetAccess = private)
         ResponseNames (1,:) string = strings(1, 0)   % Names of the responses
-        Page (1,1) string = "goals"                  % Page shown: "goals", "model" or "confirm"
+        Page (1,1) string = "goals"                  % Page shown: "goals", "model", "confirm" or "next"
         Response (1,1) double = 1                    % Number of the response shown
         ResidualView (1,1) string = "order"          % Second residual plot: "order" or "normal"
+        SelectedRun (1,1) double = 1                 % Suggested run that is explained, by its row
+        IsRunning (1,1) logical = false              % The next runs are being computed
     end
 
     properties (Constant)
@@ -129,6 +162,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         NumSimulations = 2000    % Simulated runs per point of the chance map
         MaxTerms = 14            % Terms shown in the plot of what drives a response
         SearchLater = 5          % From this many factors the plots are drawn before the search
+        MaxCurves = 8            % Factors with a curve on the page Next runs
     end
 
     properties (SetAccess = private, Hidden)
@@ -137,7 +171,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         Headers = struct()       % TileHeaders: Map, Effects, Confirm
         Graphics = struct()      % Lines, surface and legends of the own plots
         Proposal = []            % Setting of the point clicked on the map
-        Counters = struct('Fits', 0, 'Regions', 0, 'Shares', 0, 'Searches', 0, 'Chances', 0)
+        Counters = struct('Fits', 0, 'Regions', 0, 'Shares', 0, 'Searches', 0, 'Chances', 0, ...
+            'Suggestions', 0, 'SmoothFits', 0)
+    end
+
+    properties (Hidden)
+        ProgressFcn = []         % FCN(APP, INFO) after each step of suggestRuns (tests)
     end
 
     properties (Access = private)
@@ -149,21 +188,28 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         PlanTerms = []                  % Exponent rows of the model of the plan, [] without
         % Its runs and results as they were at opening. Read them with dataOf.
         Given = struct()
+        Base = []                       % Plan and results of Given as patworks.doe takes them, see recordOf
         NamedTerms = struct()           % Terms of each model type
         StartModels = {}                % The models the window opened with
         OpeningNotes = strings(1, 0)    % What had to be changed at opening
         GroupNote (1,1) string = ""     % Why the groups are not accounted for
         ModelNotes = strings(1, 0)      % Per response: why another model was taken
         CentreSetting = []              % The middle of the region
+        Data                            % containers.Map: rounds key -> Given with these rounds
         Fits                            % containers.Map: model key -> fit and analysis
         Bests                           % containers.Map: goals key -> findBestSetting
         Shares                          % containers.Map: limits key -> RegionShare, NumRegionPoints
         Chances                         % containers.Map: slice key -> designSpaceMC and mask
+        Suggestions                     % containers.Map: what was asked -> suggestRuns
+        Smooths                         % containers.Map: rounds and responses -> GaussianProcessModel
+        CancelRequested (1,1) logical = false
         ColorChoice (1,1) string = ""   % What the user asked for, see ColorBy
         Highlighted (1,1) double = 0    % Row of the experiment marked in the plots
         ProposalView = []               % Axes and slice of the map when it was clicked
         MapGesture = struct('Point', [], 'Pixel', [], 'UpFcn', [])   % A press on the map, until its release
         StampCache (1,1) string = ""
+        DataStampCache (1,1) string = ""
+        ConditionStampCache (1,1) string = ""
         View = struct()                 % What the state gives, see apply
         HasOpened (1,1) logical = false % The first frame was shown
         UI = struct()
@@ -208,7 +254,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
             end
             visible = patworks.internal.onOff(options.Visible);
-            for cache = ["Fits" "Bests" "Shares" "Chances"]
+            for cache = ["Data" "Fits" "Bests" "Shares" "Chances" "Suggestions" "Smooths"]
                 obj.(cache) = containers.Map('KeyType', 'char', 'ValueType', 'any');
             end
             part = tic;
@@ -291,10 +337,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         % ---- view ----------------------------------------------------------
 
         function showPage(obj, name)
-            %showPage - Show the page "goals", "model" or "confirm" (keys 1, 2, 3)
+            %showPage - Show the page "goals", "model", "confirm" or "next" (keys 1 to 4)
             arguments
                 obj (1,1) patworks.app.ResponseSurface
-                name {mustBeTextScalar, mustBeMember(name, ["goals" "model" "confirm"])}
+                name {mustBeTextScalar, mustBeMember(name, ["goals" "model" "confirm" "next"])}
             end
             obj.requireWindow();
             if string(name) == obj.Page
@@ -401,8 +447,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if ~obj.hasWindow()
                 return
             end
-            obj.Drawn.MapLimits = "";
-            obj.Drawn.Effects = "";
+            for name = ["MapLimits" "Effects" "Curves" "Progress"]
+                obj.Drawn.(name) = "";
+            end
             for name = string(fieldnames(obj.Views)).'
                 obj.Views.(name).resetView();
             end
@@ -734,8 +781,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.requireWindow();
             obj.finishSearch();
             state = obj.State;
-            state.Confirm = struct('Setting', obj.View.Setting, ...
-                'Values', NaN(numRuns, numel(obj.ResponseNames)), 'SettingsDiffer', false);
+            state.Confirm = obj.confirmAt(state, obj.View.Setting, NaN(numRuns, numel(obj.ResponseNames)));
             obj.Page = "confirm";
             obj.edit(numRuns + " confirmation runs at " + obj.settingText(obj.View.Setting), state);
         end
@@ -760,7 +806,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if ~isempty(state.Confirm)
                 setting = state.Confirm.Setting;
             end
-            state.Confirm = struct('Setting', setting, 'Values', double(values), 'SettingsDiffer', false);
+            state.Confirm = obj.confirmAt(state, setting, double(values));
             obj.edit("Results of " + size(values, 1) + " confirmation runs", state);
         end
 
@@ -800,8 +846,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %readConfirmation - Read the results of the new runs back
             %   readConfirmation(APP, FILE) reads a filled confirmation sheet
             %   (patworks.doe.joinResults: runs in any order, decimal comma or
-            %   point). The setting stays the planned one; the window says so
-            %   when the sheet names another.
+            %   point). The comparison is made at the planned setting, and
+            %   the window says so when the sheet names another. For
+            %   addConfirmation the setting in the sheet counts.
             arguments
                 obj (1,1) patworks.app.ResponseSurface
                 file {mustBeTextScalar}
@@ -816,19 +863,408 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             state = warning('off', 'patworks:doe:SettingsDiffer');
             restore = onCleanup(@() warning(state)); %#ok<NASGU>
-            [measured, info] = patworks.doe.joinResults(obj.confirmationRuns(setting, 99), string(file), ...
-                ResponseNames=obj.ResponseNames);
+            [measured, info, record] = patworks.doe.joinResults(obj.confirmationRuns(setting, 99), ...
+                string(file), ResponseNames=obj.ResponseNames);
             values = measured{:, 2:end};
-            last = max([numRuns; find(any(~isnan(values), 2))]);
+            states = unusedStates(record.RunStates);
+            last = max([numRuns; find(any(~isnan(values), 2) | states ~= "")]);
             candidate = obj.State;
-            candidate.Confirm = struct('Setting', setting, 'Values', values(1:last, :), ...
-                'SettingsDiffer', ~isempty(info.ChangedSettings));
+            candidate.Confirm = obj.confirmAt(candidate, setting, values(1:last, :));
+            candidate.Confirm.SettingsDiffer = ~isempty(info.ChangedSettings);
+            candidate.Confirm.Made = record.MadeRuns(1:last, :);
+            candidate.Confirm.States = states(1:last);
             obj.Page = "confirm";
             obj.edit("Read " + nnz(any(~isnan(values), 2)) + " confirmation runs", candidate);
             if ~isempty(info.ChangedSettings)
-                obj.setStatus("The sheet names another setting than the one planned here; the planned one is used.", ...
-                    "error");
+                obj.setStatus("The sheet names another setting than the one planned here; the comparison is " + ...
+                    "made at the planned one.", "error");
             end
+        end
+
+        function addConfirmation(obj, options)
+            %addConfirmation - Make the confirmation runs part of the data
+            %   addConfirmation(APP) adds the runs with a result to the
+            %   experiment, at the settings that were really used. All pages
+            %   then use them, and Confirm is empty: these runs cannot
+            %   confirm a model that was fitted with them. Runs without a
+            %   result are left out. It is one change, which undo takes back.
+            %   The plan and results in result(APP) hold the new runs.
+            %
+            %   Options:
+            %       AnotherDay - true (default): the runs were made on another
+            %                    day than the ones before and get a block of
+            %                    their own in the plan. false: they belong to
+            %                    the block of the run that was made last
+            %
+            %   The models allow for blocks only while "Account for groups of
+            %   runs" is on (setGrouped); adding runs does not change that.
+            %   Experiments with whole plots take no new runs here.
+            %
+            %   See also readConfirmation, setGrouped, patworks.doe.addRuns
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                options.AnotherDay (1,1) logical = true
+            end
+            obj.requireWindow();
+            obj.finishSearch();
+            reason = obj.addReason();
+            if reason ~= ""
+                error('patworks:app:NotAvailable', '%s', reason);
+            end
+            state = obj.State;
+            [made, values, states] = confirmedRuns(state.Confirm);
+            entry = newRound("confirmation", state.Confirm.Setting(ones(height(made), 1), :), made, values, states);
+            entry.Note = obj.verdict();
+            if ~options.AnotherDay
+                entry.Block = lastBlock(obj.recordOf(state));
+            end
+            state.Confirm = [];
+            state.Next = [];                 % its advice was for the runs of before
+            obj.addRound(entry, state, "Added " + plural(height(made), "confirmation run"));
+        end
+
+        % ---- next runs -------------------------------------------------------
+
+        function suggestRuns(obj, numRuns)
+            %suggestRuns - Ask which runs to make next (R on the page Next runs)
+            %   suggestRuns(APP, N) fits a smooth model to all runs and asks
+            %   patworks.doe.suggestRuns for N runs (1 to 8, default 3) with
+            %   the goals and limits of the page Goals. The answer can also be
+            %   that it is time to stop, or that results are missing. This
+            %   takes from a few seconds to a minute; Esc, Stop or
+            %   cancelSearch ends it, and nothing is changed then. No other
+            %   change is possible meanwhile (patworks:app:Busy).
+            %
+            %   In a round of 3 or more runs with one goal and no limits the
+            %   last run fills the largest gap between all runs, in case there
+            %   is a second peak.
+            %
+            %   See also cancelSearch, setWorthRun, addRuns, patworks.doe.suggestRuns
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                numRuns (1,1) double {mustBeInteger, mustBeInRange(numRuns, 1, 8)} = 3
+            end
+            obj.requireFree();
+            obj.finishSearch();
+            reason = obj.suggestReason();
+            if reason ~= ""
+                error('patworks:app:NotAvailable', '%s', reason);
+            end
+            obj.showPage("next");
+            ask = obj.askOf(obj.State, numRuns);
+            key = askKey(ask);
+            stopwatch = tic;
+            isKnown = isKey(obj.Suggestions, key);
+            if isKnown
+                answer = obj.Suggestions(key);
+            else
+                answer = obj.runSuggestion(ask);
+                if isempty(answer)
+                    return                       % stopped, or the window is gone
+                end
+            end
+            state = obj.State;
+            count = height(answer.Settings);
+            values = NaN(count, numel(obj.ResponseNames));
+            ids = strings(0, 1);
+            if count > 0
+                entry = newRound("suggested", answer.Settings, answer.Settings, values, strings(count, 1));
+                plan = obj.withRound(obj.recordOf(state), answer.Settings, entry, isempty(state.Rounds));
+                ids = plan.RunIDs(end-count+1:end);
+            end
+            if ~isKnown
+                obj.Suggestions(key) = answer;
+                if ~isempty(answer.Model)            % for the page Confirm
+                    obj.Smooths(smoothKey(ask.Runs, answer.Question.ResponseNames)) = answer.Model;
+                end
+            end
+            state.Next = struct('Ask', ask, 'Key', string(key), 'RunIDs', ids, ...
+                'Settings', answer.Settings, 'Made', answer.Settings, ...
+                'Values', values, 'States', strings(count, 1));
+            obj.SelectedRun = 1;
+            if obj.hasWindow()
+                obj.UI.NextCount.Value = numRuns;
+            end
+            action = plural(count, "run") + " suggested";
+            if count == 0
+                action = "Answer: " + answer.Status;
+            end
+            if ~isKnown
+                action = action + sprintf(" in %.1f s", toc(stopwatch));
+            end
+            obj.edit(action, state);
+        end
+
+        function cancelSearch(obj)
+            %cancelSearch - Stop computing the next runs; nothing is changed (Esc)
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+            end
+            if obj.IsRunning
+                obj.CancelRequested = true;
+                obj.setStatus("Stopping ...");
+            end
+        end
+
+        function setWorthRun(obj, gain, response)
+            %setWorthRun - The smallest gain that is worth more runs
+            %   setWorthRun(APP, GAIN) takes GAIN in the unit of the response
+            %   shown, or of the first response with a goal when that one has
+            %   none. NaN or [] clears it. There is advice to stop only with a
+            %   gain; without one the chance is given for the scatter of one
+            %   run. setWorthRun(APP, GAIN, NAME) sets that of response NAME:
+            %   with several goals every one needs a gain. It counts for the
+            %   next call of suggestRuns.
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                gain {mustBeNumeric, mustBeReal}
+                response = []
+            end
+            obj.requireFree();
+            r = obj.worthResponse(obj.State);
+            if ~isempty(response)
+                r = obj.responseIndex(response);
+            end
+            if r == 0 || ~isGoal(obj.State.Goals(r))
+                error('patworks:app:NotAvailable', ...
+                    'A gain needs a response that is to be high, low or close to a value: set its goal first.');
+            end
+            if isempty(gain)
+                gain = NaN;
+            end
+            if ~isscalar(gain) || ~(isnan(gain) || gain > 0 && isfinite(gain))
+                error('patworks:app:OptionValue', 'A gain worth a run is one positive number.');
+            end
+            state = obj.State;
+            state.Worth(r) = double(gain);
+            text = "No gain worth a run given";
+            if ~isnan(gain)
+                text = "A gain worth a run: " + obj.withUnit(gain, r) + " of " + obj.ResponseNames(r);
+            end
+            obj.edit(text, state);
+        end
+
+        function selectRun(obj, k)
+            %selectRun - Explain suggested run K and mark it in the curves (left, right)
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                k (1,1) double {mustBeInteger, mustBePositive}
+            end
+            obj.requireWindow();
+            next = obj.nextRun(k);
+            obj.SelectedRun = k;
+            obj.refreshView(next.RunIDs(k) + ": " + obj.settingText(next.Made(k, :)), 0, obj.SelectBudgetMs);
+        end
+
+        function setNextRun(obj, k, setting)
+            %setNextRun - Change the setting of suggested run K before it is made
+            %   setNextRun(APP, K, SETTING) takes a table with one row or a
+            %   struct with one value per factor. The expected range is then
+            %   that of the new setting.
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                k (1,1) double {mustBeInteger, mustBePositive}
+                setting
+            end
+            obj.requireFree();
+            next = obj.nextRun(k);
+            setting = obj.checkedSetting(setting);
+            next.Settings(k, :) = setting;
+            next.Made(k, :) = setting;
+            state = obj.State;
+            state.Next = next;
+            obj.SelectedRun = k;
+            obj.edit(next.RunIDs(k) + ": " + obj.settingText(setting), state);
+        end
+
+        function setNextResults(obj, values, options)
+            %setNextResults - The results of the suggested runs
+            %   setNextResults(APP, VALUES) takes one row per suggested run
+            %   and one column per response, NaN where there is no result yet.
+            %   They count when addRuns makes them part of the data.
+            %
+            %   Options:
+            %       States - one word per run (default [], none): "" for a run
+            %                that is waiting or was made, "failed" when it
+            %                gave nothing usable, "withdrawn" when its result
+            %                is doubtful, "skipped" when it will not be made.
+            %                The results of the last three are not used
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                values {mustBeNumeric, mustBeReal}
+                options.States {mustBeText} = strings(0, 1)
+            end
+            obj.requireFree();
+            next = obj.nextRun(1);
+            count = height(next.Settings);
+            if ~isequal(size(values), [count, numel(obj.ResponseNames)]) || any(isinf(values), 'all')
+                error('patworks:app:ResponseValues', ...
+                    'Give one row per suggested run (%d) and one column per response (%d), NaN without a result.', ...
+                    count, numel(obj.ResponseNames));
+            end
+            states = lower(strip(reshape(string(options.States), [], 1)));
+            if isempty(states)
+                states = strings(count, 1);
+            end
+            if numel(states) ~= count || ~all(ismember(states, ["" "waiting" "made" "failed" "withdrawn" "skipped"]))
+                error('patworks:app:OptionValue', ...
+                    'States needs "", "failed", "withdrawn" or "skipped" for each suggested run (%d).', count);
+            end
+            next.Values = double(values);
+            next.States = unusedStates(states);
+            state = obj.State;
+            state.Next = next;
+            obj.edit("Results of the suggested runs", state);
+        end
+
+        function saveNextSheet(obj, file, options)
+            %saveNextSheet - Write the run sheet of the suggested runs (CSV)
+            %   saveNextSheet(APP, FILE) writes the suggested runs in the
+            %   order to make them, with a column State, a column Note and one
+            %   column per response to fill in (patworks.doe.planRunSheet).
+            %   Without suggested runs it writes the runs that were added here
+            %   and still miss a result. A file that exists is not replaced
+            %   unless Overwrite=true (default false). AnotherDay is that of
+            %   addRuns.
+            %
+            %   See also readNextResults, addRuns
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                file {mustBeTextScalar}
+                options.Overwrite (1,1) logical = false
+                options.AnotherDay (1,1) logical = true
+            end
+            obj.requireWindow();
+            late = obj.lateRuns(obj.State);
+            if isempty(late)
+                next = obj.nextRun(1);
+            end
+            file = string(file);
+            if isfile(file) && ~options.Overwrite
+                error('patworks:app:FileExists', '%s exists already; choose another name.', file);
+            end
+            if isempty(late)
+                sheet = patworks.doe.planRunSheet(obj.grownPlan(obj.State, options.AnotherDay), Rounds="last");
+                [ids, states, given] = deal(next.RunIDs, next.States, next.Values);
+            else
+                [plan, results] = obj.recordOf(obj.State);
+                sheet = patworks.doe.planRunSheet(plan);
+                sheet = sheet(ismember(sheet.RunID, late), :);
+                [ids, states, given] = deal(plan.RunIDs, unusedStates(plan.RunStates), results{:, 2:end});
+            end
+            [~, rows] = ismember(sheet.RunID, ids);
+            sheet.State = states(rows);
+            values = strings(size(given));
+            known = ~isnan(given);
+            if any(known, 'all')
+                values(known) = compose("%.15g", given(known));
+            end
+            sheet = [sheet, array2table(values(rows, :), VariableNames=obj.ResponseNames)];
+            writetable(sheet, file, FileType="text", Delimiter=",");
+            obj.setStatus("Sheet saved: " + file);
+        end
+
+        function readNextResults(obj, file)
+            %readNextResults - Read the results of suggested runs from their sheet
+            %   readNextResults(APP, FILE) reads a filled sheet of
+            %   saveNextSheet (patworks.doe.joinResults: runs in any order,
+            %   decimal comma or point). The settings in the sheet count when
+            %   they are not the suggested ones. The sheet of a round that is
+            %   in the data already fills in what was missing there.
+            %
+            %   See also saveNextSheet, addRuns
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                file {mustBeTextScalar}
+            end
+            obj.requireFree();
+            obj.finishSearch();
+            [candidate, numRead, note] = obj.withSheet(obj.State, string(file));
+            if numRead == 0
+                obj.setStatus("The sheet has no new results. " + note, "error");
+                return
+            end
+            for k = nextRows(candidate):-1:1
+                if ~sameSettings(obj.Schema, candidate.Next.Settings(k, :), candidate.Next.Made(k, :))
+                    obj.SelectedRun = k;             % the note says that it was made elsewhere
+                end
+            end
+            [candidate, compute] = obj.followBest(candidate);
+            obj.edit("Read " + plural(numRead, "run"), candidate, compute);
+            if note ~= ""
+                obj.setStatus("Read " + plural(numRead, "run") + ". " + note, "error");
+            end
+        end
+
+        function addRuns(obj, options)
+            %addRuns - Make the suggested runs part of the data
+            %   addRuns(APP) adds the suggested runs with their results, at
+            %   the settings that were really used. All pages then use them.
+            %   A run without a result stays in the plan and counts as
+            %   waiting; readNextResults can fill it in later. It is one
+            %   change, which undo takes back. The plan and results in
+            %   result(APP) hold the new runs.
+            %
+            %   Options:
+            %       AnotherDay - true (default): this round was made on another
+            %                    day than the runs before and gets a block of
+            %                    its own. false: it belongs to the block of the
+            %                    run that was made last
+            %
+            %   See also setNextResults, dropRuns, patworks.doe.addRuns
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                options.AnotherDay (1,1) logical = true
+            end
+            obj.requireFree();
+            obj.finishSearch();
+            reason = obj.addNextReason();
+            if reason ~= ""
+                error('patworks:app:NotAvailable', '%s', reason);
+            end
+            state = obj.State;
+            [plan, entry] = obj.grownPlan(state, options.AnotherDay);
+            entry.Predicted = plan.History(end).Predicted;
+            entry.Covariance = plan.History(end).Covariance;
+            state.Next = [];
+            obj.addRound(entry, state, "Added " + plural(height(entry.Settings), "suggested run"));
+        end
+
+        function dropRuns(obj)
+            %dropRuns - Forget the suggested runs and the results typed for them
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+            end
+            obj.requireFree();
+            state = obj.State;
+            state.Next = [];
+            obj.edit("Suggested runs dropped", state);
+        end
+
+        function confirmBest(obj, numRuns)
+            %confirmBest - Take the setting recommended on Next runs to Confirm
+            %   confirmBest(APP, M) makes it the setting in force and plans M
+            %   new runs there (default 3). They are compared with the smooth
+            %   model that recommended it, not with the models of page Model.
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                numRuns (1,1) double {mustBeInteger, mustBePositive, ...
+                    mustBeLessThanOrEqual(numRuns, 99)} = 3
+            end
+            obj.requireFree();
+            obj.finishSearch();
+            best = obj.recommended(obj.State);
+            if isempty(best)
+                error('patworks:app:NotAvailable', 'Ask for the next runs first: they come with the best setting.');
+            end
+            setting = obj.checkedSetting(best.Setting);
+            state = obj.State;
+            state.Setting = setting;
+            state.Slice = obj.sliceThrough(state.Axes, setting);
+            state.Confirm = [];
+            state.Confirm = obj.confirmAt(state, setting, NaN(numRuns, numel(obj.ResponseNames)));
+            obj.Page = "confirm";
+            obj.edit(numRuns + " confirmation runs at " + obj.settingText(setting), state);
         end
 
         % ---- result ----------------------------------------------------------
@@ -853,6 +1289,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %       SettingPrediction - struct Predicted, Lower, Upper: the
             %                       prediction and the range of one new run there
             %       Confirmation  - table of confirmRuns, or []
+            %       Plan, Results - the plan with the runs that were added here,
+            %                       and the results of all runs, as joinResults
+            %                       returns them; [] while none was added
+            %       Next          - struct of patworks.doe.suggestRuns for the
+            %                       runs on the page Next runs, with your
+            %                       changes in Settings; [] without. Results
+            %                       typed there are not in it before addRuns
             %       Restore       - reopens the window as it is (Restore=)
             obj.finishSearch();
             view = obj.View;
@@ -870,6 +1313,18 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             value.Setting = view.Setting;
             value.SettingPrediction = view.SettingPrediction;
             value.Confirmation = view.Confirmation;
+            [value.Plan, value.Results] = deal([]);
+            if ~isempty(obj.State.Rounds)
+                [value.Plan, value.Results] = obj.recordOf(obj.State);
+            end
+            value.Next = obj.answerOf(obj.State);
+            if ~isempty(value.Next)
+                value.Next.Settings = obj.State.Next.Settings;
+                if obj.State.Next.Ask.Condition == obj.conditionStamp()        % else that of then is not known
+                    value.Next.ConstraintFcn = patworks.doe.internal.planConstraint(obj.recordOf(obj.State), ...
+                        obj.Constraint);
+                end
+            end
             value.Restore = obj.restorePoint();
         end
 
@@ -877,9 +1332,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %generateCode - The script that reproduces result(APP)
             %   CODE = generateCode(APP) assigns models, analysis, limits,
             %   region, best (with a goal), setting, predicted, lower and
-            %   upper, and chance and confirmation when the window has them.
+            %   upper, and chance, confirmation and next when the window has them.
             %   The variables of the experiment keep their names. The example
-            %   starts with the calls that make it.
+            %   starts with the calls that make it. Runs that were added here
+            %   are written out; allPlan and allResults hold all runs.
             obj.finishSearch();
             state = obj.State;
             view = obj.View;
@@ -950,6 +1406,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             lines = [lines, "% Prediction and range of one new run at this setting", ...
                 "[predicted, lower, upper] = cellfun(@(m) m.predict(setting, Interval=""prediction""), models);"];
 
+            isSmooth = ~isempty(view.Confirmation) && ~isempty(smoothNames(state.Confirm));
+            if isSmooth || ~isempty(state.Next)
+                [record, more] = obj.recordCode(names.Record);
+                if ~isempty(more)
+                    lines = [lines, "", "% The plan and the results of all runs", more];
+                end
+            end
             if ~isempty(view.Confirmation)
                 target = "setting";
                 lines = [lines, "", "% New runs against the range that the model gives for their mean"];
@@ -957,9 +1420,16 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     target = "confirmedAt";
                     lines(end+1) = "confirmedAt = " + tableCode(state.Confirm.Setting) + ";";
                 end
-                lines(end+1) = "confirmation = patworks.doe.confirmRuns(models, " + target + ", " + ...
-                    numericCode(state.Confirm.Values) + ", ..." + newline + "    ResponseNames=" + ...
-                    stringCode(obj.ResponseNames) + ");";
+                if isSmooth
+                    lines = [lines, obj.smoothCode(record, target)];
+                else
+                    lines(end+1) = "confirmation = patworks.doe.confirmRuns(models, " + target + ", " + ...
+                        numericCode(state.Confirm.Values) + ", ..." + newline + "    ResponseNames=" + ...
+                        stringCode(obj.ResponseNames) + ");";
+                end
+            end
+            if ~isempty(state.Next)
+                lines = [lines, obj.nextCode(names, record)];
             end
             code = strjoin(lines, newline);
         end
@@ -998,6 +1468,26 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     end
 
     methods (Hidden)
+        function addRound(obj, entry, state, action)
+            %addRound - Add a round of runs to the data (one change)
+            %   addRound(APP, ENTRY, STATE, ACTION) puts ENTRY, a struct of
+            %   newRound, after the rounds of STATE, the state to go to.
+            %   ACTION names the change; the number of runs is added to it.
+            reason = obj.roundsReason();
+            if reason ~= ""
+                error('patworks:app:NotAvailable', '%s', reason);
+            end
+            entry.Stamp = patworks.app.internal.AppWindow.fingerprint(rmfield(entry, 'Stamp'));
+            if isempty(state.Rounds)
+                state.Rounds = entry;
+            else
+                state.Rounds(end+1) = entry;
+            end
+            total = height(obj.dataOf(state).Runs);         % refuses a run that cannot be added
+            [state, compute] = obj.followBest(state);
+            obj.edit(action + ": " + total + " runs", state, compute);
+        end
+
         function clickMap(obj, x, y)
             %clickMap - What a click at (X, Y) of the map does: propose that setting
             obj.requireWindow();
@@ -1054,6 +1544,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % Fit what is not fitted yet, search the best setting, map the slice.
             % With many factors the search takes a second or more: then draw
             % shows the plots first and calls finishSearch (IsSearching).
+            obj.requireIdle();
             count = numel(obj.ResponseNames);
             D = obj.dataOf(candidate);
             view = struct();
@@ -1086,10 +1577,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             view.Confirmation = [];
             if ~isempty(candidate.Confirm) && any(~isnan(candidate.Confirm.Values), 'all')
-                view.Confirmation = patworks.doe.confirmRuns(view.Models, candidate.Confirm.Setting, ...
-                    candidate.Confirm.Values, ResponseNames=obj.ResponseNames);
+                view.Confirmation = obj.compared(candidate, view.Models);
             end
             obj.View = view;
+            if obj.Highlighted > height(D.Runs)
+                obj.Highlighted = 0;                 % an added run that is gone
+            end
         end
 
         function draw(obj)
@@ -1110,9 +1603,16 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     obj.phase("tables");
                     obj.drawResiduals();
                     obj.phase("residuals");
-                otherwise
+                case "confirm"
                     obj.drawConfirmation();
                     obj.phase("confirmation");
+                otherwise
+                    obj.drawCurves();
+                    obj.phase("curves");
+                    obj.drawProgress();
+                    obj.phase("progress");
+                    obj.drawNextTable();
+                    obj.phase("suggested runs");
             end
             if obj.View.IsSearching && obj.HasOpened
                 drawnow nocallbacks     % show the plots; no other edit starts here
@@ -1128,7 +1628,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             fields = struct('Page', obj.Page, 'Response', obj.Response, 'ColorBy', obj.ColorChoice, ...
                 'ResidualView', obj.ResidualView, 'Highlighted', obj.Highlighted, ...
                 'BestKeys', {keys(obj.Bests)}, 'Bests', {values(obj.Bests)}, ...
-                'ShareKeys', {keys(obj.Shares)}, 'Shares', {values(obj.Shares)});
+                'ShareKeys', {keys(obj.Shares)}, 'Shares', {values(obj.Shares)}, ...
+                'DataStamp', obj.dataStamp(), 'Answer', {obj.answerOf(obj.State)});
         end
 
         function state = restoreState(obj, restore, sameInput)
@@ -1143,13 +1644,38 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if ~all(ismember([state.Axes, string(fieldnames(state.Slice)).'], names))
                 error('patworks:app:RestoreFormat', 'it has other factors');
             end
+            if ~isfield(state, 'Rounds')
+                state.Rounds = struct([]);             % saved by 1.3.0
+            end
+            fields = restore.Fields;
+            if ~isfield(state, 'Next')
+                state.Next = [];
+                state.Worth = NaN(1, numel(obj.ResponseNames));
+            end
             if istable(state.Setting)
-                obj.checkedSetting(state.Setting);     % another constraint can exclude it
+                try
+                    obj.checkedSetting(state.Setting);     % another constraint can exclude it
+                catch problem
+                    if isempty(state.Rounds) && isempty(state.Next)
+                        rethrow(problem);
+                    end
+                    state.Setting = "best";            % the runs are worth more than this setting
+                end
+            end
+            if ~(isempty(state.Rounds) && isempty(state.Next)) && ~(isfield(fields, 'DataStamp') && ...
+                    fields.DataStamp ~= "" && isequal(string(fields.DataStamp), obj.dataStamp()))
+                error('patworks:app:RestoreFormat', 'it has runs that were added to other data');
+            end
+            if ~isempty(state.Next)
+                if isfield(fields, 'Answer') && isstruct(fields.Answer)
+                    obj.Suggestions(char(state.Next.Key)) = fields.Answer;
+                else
+                    state.Next = [];               % it would take too long to compute it again
+                end
             end
             D = obj.dataOf(state);
             state.Grouped = state.Grouped && hasGroups(D);
-            fields = restore.Fields;
-            if isfield(fields, 'Page') && ismember(fields.Page, ["goals" "model" "confirm"])
+            if isfield(fields, 'Page') && ismember(fields.Page, ["goals" "model" "confirm" "next"])
                 obj.Page = fields.Page;
             end
             if isfield(fields, 'Response') && fields.Response <= numel(obj.ResponseNames)
@@ -1180,19 +1706,42 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % the window was opened with, whatever the state.
             if obj.StampCache == ""
                 D = obj.Given;
-                constraint = {};
-                if ~isempty(obj.Constraint)
-                    [text, held] = handleParts(obj.Constraint);
-                    if ~all(cellfun(@isPlain, struct2cell(held)))
-                        stamp = "";
-                        return
-                    end
-                    constraint = {text, orderfields(held)};
+                [constraint, isKnown] = conditionParts(obj.Constraint);
+                if ~isKnown
+                    stamp = "";
+                    return
                 end
                 obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.Schema.toStruct(), D.Runs, ...
                     D.Y, D.Names, D.WholePlots, D.Blocks, D.BlockEffects, constraint);
             end
             stamp = obj.StampCache;
+        end
+
+        function stamp = dataStamp(obj)
+            % The stamp of the runs and results of the opening: added runs
+            % belong to them, whatever settings are allowed.
+            if obj.DataStampCache == ""
+                D = obj.Given;
+                obj.DataStampCache = patworks.app.internal.AppWindow.fingerprint(obj.Schema.toStruct(), D.Runs, ...
+                    D.FullY, D.Names, D.WholePlots, D.Blocks, D.BlockEffects);
+            end
+            stamp = obj.DataStampCache;
+        end
+
+        function stamp = conditionStamp(obj)
+            % Names the condition on the settings, "" without one: suggested
+            % runs answer the question with this condition. One that cannot be
+            % compared between sessions has another name in every window.
+            if obj.ConditionStampCache == "" && ~isempty(obj.Constraint)
+                [parts, isKnown] = conditionParts(obj.Constraint);
+                if isKnown
+                    obj.ConditionStampCache = patworks.app.internal.AppWindow.fingerprint(parts);
+                else
+                    [~, name] = fileparts(tempname);
+                    obj.ConditionStampCache = "window " + name;
+                end
+            end
+            stamp = obj.ConditionStampCache;
         end
 
         function text = describeResult(obj, ~)
@@ -1210,6 +1759,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function handled = onKey(obj, event)
             handled = true;
             plain = isempty(event.Modifier);
+            isNext = plain && obj.Page == "next";
             switch lower(string(event.Key))
                 case {"1", "numpad1"}
                     handled = plain;
@@ -1220,12 +1770,27 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 case {"3", "numpad3"}
                     handled = plain;
                     if plain, obj.showPage("confirm"); end
+                case {"4", "numpad4"}
+                    handled = plain;
+                    if plain, obj.showPage("next"); end
+                case "r"
+                    handled = isNext;
+                    if isNext && ~obj.IsRunning, obj.onSuggest(); end
+                case {"leftarrow", "rightarrow"}
+                    count = nextRows(obj.State);
+                    handled = isNext && count > 0;
+                    if handled
+                        step = 1 - 2*(lower(string(event.Key)) == "leftarrow");
+                        obj.selectRun(min(max(obj.SelectedRun + step, 1), count));
+                    end
                 case "b"
                     handled = plain;
                     if plain, obj.showBest(); end
                 case "escape"
-                    handled = ~isempty(obj.Proposal) || obj.Highlighted > 0;
-                    if handled
+                    handled = obj.IsRunning || ~isempty(obj.Proposal) || obj.Highlighted > 0;
+                    if obj.IsRunning
+                        obj.cancelSearch();
+                    elseif handled
                         obj.Proposal = [];
                         obj.highlightRun(0);
                     end
@@ -1236,14 +1801,16 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function rows = shortcuts(~)
             rows = [ ...
-                "1, 2, 3", "Goals, Model, Confirm"; ...
+                "1, 2, 3, 4", "Goals, Model, Confirm, Next runs"; ...
                 "↑ ↓", "Show the previous or next response"; ...
                 "B", "The map through the best setting"; ...
+                "R", "Page Next runs: suggest runs"; ...
+                "← →", "Page Next runs: the previous or next suggested run"; ...
                 "Ctrl+Z", "Undo"; ...
                 "Ctrl+Shift+Z", "Redo"; ...
                 "Ctrl+C", "Copy as code"; ...
                 "F1", "Show or hide this help"; ...
-                "Esc", "Hide this help; clear the clicked point and the marked run"];
+                "Esc", "Stop suggesting runs; hide this help; clear the clicked point and the marked run"];
         end
 
         function rows = mouseActions(~)
@@ -1259,6 +1826,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function height = minimumPlotHeight(~)
             height = 600;
         end
+
+        function tf = hasRuns(~)
+            tf = true;                       % suggestRuns can be stopped
+        end
+
+        function stopRun(obj)
+            obj.cancelSearch();
+        end
     end
 
     methods (Access = private)
@@ -1267,13 +1842,18 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function options = readInputs(obj, plan, results, y, options, passed)
             % Read the experiment. Into properties: Schema, Units, Constraint,
             % PlanModel and PlanTerms. Into Given, which dataOf returns:
-            %   Runs, RunIDs, Position (when each run was made, []), Y (runs by
-            %   responses, NaN = no result), Names, WholePlots, Blocks ([] or
-            %   numbers), BlockEffects, and for the code: Kind, Preamble,
-            %   PlanName, RunsName, ResultsName, RunColumns, Forms, Columns,
-            %   Wrap, Joined, *FromPlan.
+            %   Runs (the settings used), RunIDs, Position (when each run was
+            %   made, []), Y (runs by responses, NaN = no result to fit),
+            %   Names, WholePlots, Blocks ([] or numbers), BlockEffects,
+            %   Outside (runs made outside a bound: their results are in FullY
+            %   and not in Y), NumGiven (runs of the opening), Key (of the
+            %   rounds, "" here), Plan ([] for a table of runs), BlockLabels (of
+            %   the option Blocks), and for the code: Kind, Preamble, PlanName,
+            %   RunsName, ResultsName, RunColumns, RunsField, Forms, Columns,
+            %   Wrap, Joined, PlanRead, IsSheet, *FromPlan.
             % OPTIONS come back with one row or value per response.
-            D = struct('Kind', "plan", 'Preamble', strings(1, 0), 'Joined', false, 'RunColumns', strings(1, 0), ...
+            D = struct('Kind', "plan", 'Preamble', strings(1, 0), 'Joined', false, 'PlanRead', false, ...
+                'IsSheet', false, 'RunColumns', strings(1, 0), 'RunsField', "", 'Plan', [], 'Key', "", ...
                 'PlotsFromPlan', false, 'BlocksFromPlan', false, 'ConstraintFromPlan', false);
             D.PlanName = pickName(options.VariableName, passed(1), "plan");
             D.RunsName = pickName(options.RunsName, passed(2), "runs");
@@ -1321,11 +1901,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if isempty(source)
                 error('patworks:app:NoResults', 'There are no results yet: give one value per run and response.');
             end
-            if D.Kind == "runs"
-                plan = [];
-            end
-            D = readResponses(D, plan, source, reshape(string(options.ResponseNames), 1, []));
-            D = readStructure(D, plan, options);
+            D = readResponses(D, source, reshape(string(options.ResponseNames), 1, []));
+            D = withoutOutside(D, D.Schema);
+            D.NumGiven = height(D.Runs);
+            D = readStructure(D, options);
             count = numel(D.Names);
             units = reshape(string(options.ResponseUnits), 1, []);
             if isempty(units)
@@ -1343,13 +1922,171 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.Given = rmfield(D, {'Schema', 'Constraint', 'PlanModel', 'PlanTerms'});
         end
 
-        function D = dataOf(obj, state) %#ok<INUSD>
+        function D = dataOf(obj, state)
             % The runs and results that STATE stands for, with the fields of
             % Given (see readInputs): the only source of them. What computes
             % for a candidate asks for that candidate, because obj.State is
             % still the old one then; what draws asks for the state it draws.
-            % Today every state stands for the runs of the opening.
+            % With rounds D.Plan and D.Results are the extended ones.
             D = obj.Given;
+            key = roundsKey(state);
+            if key == ""
+                return
+            end
+            if ~isKey(obj.Data, char(key))
+                obj.Data(char(key)) = obj.withRounds(state.Rounds, key);
+            end
+            D = obj.Data(char(key));
+        end
+
+        function D = withRounds(obj, rounds, key)
+            % Given with the runs of ROUNDS, made by the calls that the script
+            % writes (roundCode): addRuns for every round, then joinResults.
+            D = obj.Given;
+            state = warning('off', 'patworks:doe:SettingsDiffer');       % said by the window
+            restore = onCleanup(@() warning(state)); %#ok<NASGU>
+            state2 = warning('off', 'patworks:doe:ResultsMissing');
+            restore2 = onCleanup(@() warning(state2)); %#ok<NASGU>
+            [plan, results] = obj.recordOf([]);
+            for k = 1:numel(rounds)
+                plan = obj.withRound(plan, suggestionOf(rounds(k)), rounds(k), k == 1);
+                if ~isempty(rounds(k).Predicted)
+                    plan.History(end).Predicted = rounds(k).Predicted;
+                    plan.History(end).Covariance = rounds(k).Covariance;
+                end
+            end
+            added = roundResults(obj.Schema, rounds, plan.RunIDs(D.NumGiven+1:end), D.Names);
+            [results, ~, plan] = patworks.doe.joinResults(plan, {results, added}, ResponseNames=D.Names);
+            D = withPlan(D, plan);
+            count = height(D.Runs);
+            D.RunIDs = reshape(string(plan.RunIDs), [], 1);
+            if D.Kind == "runs"
+                % A table of runs has the names "Run 1", ... here. They go on:
+                % Run 18 is RUN-000018 of the plan and of its sheets.
+                D.RunIDs = "Run " + (1:count).';
+            elseif ~isempty(D.Position)
+                D.Position = zeros(count, 1);
+                D.Position(plan.RunOrder) = (1:count).';
+            end
+            D.Y = results{:, 2:end};
+            D.Results = results;
+            D = withoutOutside(D, obj.Schema);
+            D.Blocks = groupNumbers(plan.Blocks, count, "Blocks");
+            if numel(unique(D.Blocks)) < 2
+                D.Blocks = [];
+            end
+            D.BlocksFromPlan = ~isempty(D.Blocks);
+            D.Key = key;
+        end
+
+        function [plan, results] = recordOf(obj, state)
+            % The plan and the results of STATE as addRuns, joinResults and
+            % suggestRuns take them. A table of runs becomes a plan here. The
+            % results hold every value, those of runs outside a bound as well.
+            % The plan has the condition of the window, not another one of its
+            % own: every round shall be asked for under the same condition.
+            D = obj.dataOf(state);
+            if D.Key ~= ""
+                plan = D.Plan;
+                results = D.Results;
+                return
+            end
+            if isempty(obj.Base)
+                if D.Kind == "runs"
+                    args = {};
+                    if ~isempty(D.Blocks)
+                        args = {'Block', D.Blocks};
+                    end
+                    plan = patworks.doe.addRuns(obj.Schema, D.Runs, args{:}, Randomize=false);
+                else
+                    plan = D.Plan;
+                    if ~isempty(D.BlockLabels)
+                        plan.Blocks = D.BlockLabels;
+                    end
+                    if obj.replacesCondition()
+                        plan.Region.ConstraintFcn = obj.Constraint;
+                    end
+                end
+                results = [table(reshape(string(plan.RunIDs), [], 1), VariableNames="RunID"), ...
+                    array2table(D.FullY, VariableNames=D.Names)];
+                obj.Base = struct('Plan', plan, 'Results', {results});
+            end
+            plan = obj.Base.Plan;
+            results = obj.Base.Results;
+        end
+
+        function tf = replacesCondition(obj)
+            % Was the window opened with another condition than the plan holds?
+            plan = obj.Given.Plan;
+            tf = ~isempty(obj.Constraint) && ~obj.Given.ConstraintFromPlan && isfield(plan, 'Region') && ...
+                isfield(plan.Region, 'ConstraintFcn') && ~isempty(plan.Region.ConstraintFcn);
+        end
+
+        function plan = withRound(obj, plan, runs, entry, isFirst)
+            % PLAN with RUNS as its next round, and the options in ENTRY (see
+            % newRound); roundCode writes the same. The condition of the window
+            % goes into the plan with the first round. It says what can be
+            % suggested, not what was made: runs that were planned under
+            % another condition are added all the same.
+            args = {'Type', entry.Type, 'Randomize', entry.Randomize, 'Note', entry.Note};
+            if ~isempty(entry.Block)
+                args = [args, {'Block', entry.Block}];
+            end
+            keeps = obj.keepsCondition(entry);
+            if ~keeps
+                args = [args, {'ConstraintFcn', @(t) true(height(t), 1)}];
+            elseif isFirst && ~isempty(obj.Constraint) && ~obj.Given.ConstraintFromPlan
+                args = [args, {'ConstraintFcn', obj.Constraint}];
+            end
+            plan = patworks.doe.addRuns(plan, runs, args{:});
+            if ~keeps
+                plan.Region.ConstraintFcn = obj.Constraint;
+                plan.Diagnostics = patworks.doe.diagnostics(plan);
+                if plan.Provenance.Family == "given"
+                    plan.Provenance.ConstraintFunction = string(func2str(obj.Constraint));
+                end
+            end
+        end
+
+        function tf = keepsCondition(obj, entry)
+            % Does every run of a round, as planned, keep the condition of now?
+            tf = all(patworks.doe.internal.feasibleRuns(obj.Constraint, entry.Settings));
+        end
+
+        function reason = roundsReason(obj)
+            % Why no run can be added to this experiment ("" = it can).
+            D = obj.Given;
+            reason = "";
+            reserved = [patworks.doe.internal.sheetColumns(), obj.Schema.Names];
+            factor = find(ismember(obj.Schema.Names, patworks.doe.internal.sheetColumns("rounds")), 1);
+            response = find(ismember(obj.ResponseNames, reserved), 1);
+            if ~isempty(D.WholePlots) || ~isempty(D.Plan) && patworks.doe.internal.hasWholePlots(D.Plan)
+                reason = "Runs cannot be added to an experiment with whole plots: runs of one group belong " + ...
+                    "together. Plan the next runs with patworks.doe.design (ForcedRuns and WholePlots).";
+            elseif ~isempty(factor)
+                reason = "Runs cannot be added while a factor is called " + obj.Schema.Names(factor) + ...
+                    ": the run sheet has a column of this name.";
+            elseif ~isempty(response)
+                reason = "Runs cannot be added while a response is called " + obj.ResponseNames(response) + ...
+                    ": the run sheet has a column of this name.";
+            elseif isempty(obj.Constraint) && ~isempty(D.Plan)
+                try
+                    patworks.doe.internal.planConstraint(D.Plan);
+                catch problem
+                    reason = string(problem.message);
+                end
+            end
+        end
+
+        function reason = addReason(obj)
+            % Why the confirmation runs cannot be added now ("" = they can).
+            reason = obj.roundsReason();
+            if reason == "" && isempty(obj.View.Confirmation)
+                reason = "Fill in the results of the new runs first.";
+            elseif reason == "" && nextRows(obj.State) > 0
+                % The run IDs of the suggested runs are the next ones.
+                reason = "Add the suggested runs of the page Next runs to the data first, or drop them there.";
+            end
         end
 
         function state = startState(obj, options)
@@ -1357,7 +2094,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             D = obj.Given;
             schema = obj.Schema;
             for name = ["linear" "interactions" "purequadratic" "quadratic"]
-                [~, info] = patworks.doe.modelMatrix(schema, D.Runs(1, :), Model=name);
+                [~, info] = patworks.doe.modelMatrix(schema, D.Runs(find(~D.Outside, 1), :), Model=name);
                 obj.NamedTerms.(name) = info.Terms;
             end
             wanted = string(options.Model);
@@ -1389,9 +2126,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             if ~all(fits)
                 D.Y = D.Y(:, fits);
+                D.FullY = D.FullY(:, fits);
                 for name = ["Names" "Forms" "Columns" "Wrap"]
                     D.(name) = D.(name)(fits);
                 end
+                D.IsSheet = D.Joined;                % the table has a column more
                 obj.Units = obj.Units(fits);
                 for name = ["Goals" "Targets" "Importance"]
                     options.(name) = options.(name)(fits);
@@ -1430,12 +2169,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             state.Slice = struct();
             state.Setting = "best";
             state.Confirm = [];
+            state.Rounds = struct([]);
+            state.Next = [];
+            state.Worth = NaN(1, count);
             if any(schema.Types ~= "categorical")
                 entry = obj.fitted(D, 1, specs{1}, grouped);
                 region = patworks.doe.goalRegion(entry.Model, GridSize=5, IncludeRegionShare=false);
                 state.Axes = region.Factors;
             end
-            obj.CentreSetting = centreOf(schema, D.Runs, obj.Constraint);
+            obj.CentreSetting = centreOf(schema, D.Runs(~D.Outside, :), obj.Constraint);
             models = cell(1, count);
             for r = 1:count
                 models{r} = obj.fitted(D, r, specs{r}, grouped).Model;
@@ -1554,7 +2296,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 more = more(~ismember(more, rows, 'rows'), :);
                 rows = [rows; unique(more, 'rows', 'stable')];
             end
-            [~, info] = patworks.doe.modelMatrix(schema, obj.dataOf(obj.State).Runs(1, :), Terms=rows);
+            [~, info] = patworks.doe.modelMatrix(schema, obj.CentreSetting, Terms=rows);
             source = info.BasisFactorIndices;
             exponents = zeros(size(rows, 1), numel(schema.Names));
             for f = 1:numel(schema.Names)
@@ -1586,7 +2328,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function entry = fitted(obj, D, r, spec, grouped)
             % The fit and the analysis of one response of D, made once.
-            key = fitKey(r, spec, grouped);
+            key = fitKey(r, spec, grouped, D.Key);
             if isKey(obj.Fits, key)
                 entry = obj.Fits(key);
                 return
@@ -2043,9 +2785,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function names = scriptNames(obj)
             % The variables of the experiment as the script names them, with
             % the lines that make or rename them.
-            D = obj.dataOf(obj.State);
+            D = obj.Given;
             assigned = ["models" "analysis" "limits" "region" "best" "setting" "predicted" "lower" "upper" ...
-                "use" "joint" "chance" "confirmation" "confirmedAt" "measured" "allowed" "allowedWith"];
+                "use" "joint" "chance" "confirmation" "confirmedAt" "measured" "allowed" "allowedWith" ...
+                "allPlan" "oldResults" "newRuns" "newResults" "allResults" "usedResults" "smooth" "next"];
             lines = D.Preamble;
             if ~isempty(lines)
                 lines(end+1) = "";
@@ -2063,45 +2806,252 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
             else
                 names.Schema = names.Plan + ".Schema";
-                names.Runs = names.Plan + [".PhysicalRuns", ".PhysicalRuns(use, :)"];
+                names.Runs = names.Plan + "." + D.RunsField + ["", "(use, :)"];
             end
-            if D.Joined
+            for name = ["Forms" "Columns" "Wrap"]        % how a response is taken from names.Results
+                names.(name) = D.(name);
+            end
+            names.Constraint = "";
+            if D.ConstraintFromPlan
+                names.Constraint = names.Plan + ".Region.ConstraintFcn";       % of the plan as it was given
+            end
+            if D.PlanRead
+                % The sheet says which runs count and at which settings.
+                lines = [lines, "[measured, ~, allPlan] = patworks.doe.joinResults(" + names.Plan + ", " + ...
+                    names.Results + ", ...", "    ResponseNames=" + stringCode(D.Columns) + ");"];
+                names.Results = "measured";
+                names.Plan = "allPlan";
+                names.Runs = "allPlan.MadeRuns" + ["", "(use, :)"];
+            elseif D.Joined
                 lines(end+1) = "measured = patworks.doe.joinResults(" + names.Plan + ", " + names.Results + ...
                     ", ResponseNames=" + stringCode(D.Columns) + ");";
                 names.Results = "measured";
             end
-            names.Constraint = "";
-            if D.ConstraintFromPlan
-                names.Constraint = names.Plan + ".Region.ConstraintFcn";
-            elseif ~isempty(obj.Constraint)
+            if ~isempty(obj.Constraint) && ~D.ConstraintFromPlan
                 names.Constraint = "allowed";
                 lines = [lines, handleCode(obj.Constraint)];
+            end
+            [names, lines] = obj.roundCode(names, lines);
+            names.Record = names;                        % with the runs outside a bound
+            outside = find(obj.dataOf(obj.State).Outside);
+            if ~isempty(outside)
+                lines = [lines, "% Runs made outside the range studied, for which these models do not hold", ...
+                    "usedResults = " + obj.resultsCode(names, strings(1, 0)) + ";", ...
+                    "usedResults{" + numericCode(outside.') + ", :} = NaN;", ""];
+                names = asTable(names, "usedResults", obj.ResponseNames);
             end
             names.Lines = lines;
         end
 
-        function text = responseCode(obj, r, names, subset)
+        function [names, lines] = roundCode(obj, names, lines)
+            % The lines that add the rounds to the plan and the results, as
+            % withRounds does it, and the names from then on.
+            D = obj.Given;
+            rounds = obj.State.Rounds;
+            if isempty(rounds)
+                return
+            end
+            lines = [lines, "", "% Runs added in the window"];
+            [record, more] = obj.recordCode(names);
+            lines = [lines, more];
+            plan = record.Plan;
+            old = record.Results;
+            for k = 1:numel(rounds)
+                entry = rounds(k);
+                lines(end+1) = "newRuns = " + columnsCode(entry.Settings) + ";"; %#ok<AGROW>
+                if ~isempty(entry.Question)
+                    lines = [lines, suggestionCode("newRuns", "newRuns", entry.Question, entry.StopChance, ...
+                        entry.Kinds)]; %#ok<AGROW>
+                end
+                text = "allPlan = patworks.doe.addRuns(" + plan + ", newRuns, Type=" + quoted(entry.Type);
+                plan = "allPlan";
+                if ~isempty(entry.Block)
+                    text = text + ", Block=" + valueCode(entry.Block);
+                end
+                if ~entry.Randomize
+                    text = text + ", Randomize=false";
+                end
+                keeps = obj.keepsCondition(entry);
+                if ~keeps
+                    text = text + ", ConstraintFcn=@(t) true(height(t), 1)";
+                elseif k == 1 && ~isempty(obj.Constraint) && ~D.ConstraintFromPlan
+                    text = text + ", ConstraintFcn=" + names.Constraint;
+                end
+                if entry.Note ~= ""
+                    text = text + ", ..." + newline + "    Note=" + quoted(oneLine(entry.Note));
+                end
+                lines(end+1) = text + ");"; %#ok<AGROW>
+                if ~keeps
+                    lines = [lines, "% They were planned under another condition than the one of now", ...
+                        "allPlan.Region.ConstraintFcn = " + names.Constraint + ";", ...
+                        "allPlan.Diagnostics = patworks.doe.diagnostics(allPlan);"]; %#ok<AGROW>
+                    if obj.dataOf(obj.State).Plan.Provenance.Family == "given"
+                        lines(end+1) = "allPlan.Provenance.ConstraintFunction = string(func2str(" + ...
+                            names.Constraint + "));"; %#ok<AGROW>
+                    end
+                end
+                if ~isempty(entry.Predicted)
+                    lines = [lines, "allPlan.History(end).Predicted = " + plainCode(entry.Predicted) + ";", ...
+                        "allPlan.History(end).Covariance = " + plainCode(entry.Covariance) + ";"]; %#ok<AGROW>
+                end
+            end
+            ids = obj.dataOf(obj.State).Plan.RunIDs(D.NumGiven+1:end);
+            lines = [lines, "newResults = " + columnsCode(roundResults(obj.Schema, rounds, ids, D.Names)) + ";", ...
+                "[allResults, ~, allPlan] = patworks.doe.joinResults(allPlan, {" + old + ", newResults}, ...", ...
+                "    ResponseNames=" + stringCode(D.Names) + ");", ""];
+            names.Plan = "allPlan";
+            names.Runs = "allPlan.MadeRuns" + ["", "(use, :)"];
+            names = asTable(names, "allResults", D.Names);
+        end
+
+        function [record, lines] = recordCode(obj, names)
+            % The names of the plan and of the results of all runs in the
+            % script (Plan, Runs, Results), as recordOf gives them for the
+            % present state, and the lines that make them from NAMES.
+            D = obj.Given;
+            lines = strings(1, 0);
+            record = struct('Plan', names.Plan, 'Runs', names.Plan + "." + D.RunsField, 'Results', names.Results);
+            if names.Results == "allResults"
+                record.Runs = names.Plan + ".MadeRuns";
+                return                                   % rounds were added: all is made
+            end
+            if D.Kind == "runs"
+                block = "";
+                if ~isempty(D.Blocks)
+                    block = ", Block=" + numericCode(D.Blocks);
+                end
+                lines(end+1) = "allPlan = patworks.doe.addRuns(" + names.Plan + ", " + names.Runs(1) + block + ...
+                    ", Randomize=false);";
+                record.Plan = "allPlan";
+                record.Runs = "allPlan.MadeRuns";
+            elseif ~isempty(D.BlockLabels)
+                if names.Plan ~= "allPlan"
+                    lines(end+1) = "allPlan = " + names.Plan + ";";
+                end
+                lines(end+1) = "allPlan.Blocks = " + numericCode(D.BlockLabels) + ";";
+                record.Plan = "allPlan";
+                record.Runs = "allPlan." + D.RunsField;
+            end
+            if obj.replacesCondition()
+                if record.Plan ~= "allPlan"
+                    lines(end+1) = "allPlan = " + names.Plan + ";";
+                end
+                lines(end+1) = "allPlan.Region.ConstraintFcn = " + names.Constraint + ";";
+                record.Plan = "allPlan";
+                record.Runs = "allPlan." + D.RunsField;
+            end
+            if ~D.IsSheet
+                record.Results = "oldResults";
+                lines(end+1) = "oldResults = " + obj.resultsCode(names, record.Plan + ".RunIDs") + ";";
+            end
+        end
+
+        function lines = smoothCode(obj, record, target)
+            % The comparison of new runs with the smooth model, as in compared.
+            confirm = obj.State.Confirm;
+            used = smoothNames(confirm);
+            [isUsed, order] = smoothOrder(obj.ResponseNames, used);
+            lines = "smooth = patworks.doe.GaussianProcessModel(" + record.Plan + ".Schema, " + record.Runs + ...
+                ", ..." + newline + "    " + record.Results + "{:, " + stringCode(used) + "}, Blocks=" + ...
+                record.Plan + ".Blocks, ResponseNames=" + stringCode(used) + ");";
+            parts = "smooth";
+            if ~all(isUsed)
+                parts = "{smooth, " + strjoin("models{" + find(~isUsed) + "}", ", ") + "}";
+            end
+            lines(end+1) = "confirmation = patworks.doe.confirmRuns(" + parts + ", " + target + ", " + ...
+                numericCode(confirm.Values(:, order)) + ", ..." + newline + "    ResponseNames=" + ...
+                stringCode(obj.ResponseNames(order)) + ");";
+            if ~all(isUsed)
+                back(order) = 1:numel(order);
+                lines(end+1) = "confirmation = confirmation(" + numericCode(back) + ", :);";
+            end
+        end
+
+        function lines = nextCode(obj, names, record)
+            % The call of suggestRuns whose answer the page Next runs shows. When
+            % results were read since, or the condition is another one, no
+            % call gives this answer: then the runs are written out, with what
+            % addRuns takes of the answer.
+            next = obj.State.Next;
+            ask = next.Ask;
+            answer = obj.answerOf(obj.State);
+            if ask.Runs ~= roundsKey(obj.State) || ask.Condition ~= obj.conditionStamp()
+                lines = ["", "% The runs of the page Next runs. They were suggested before the last results", ...
+                    "% were read; suggestRuns can give others now."];
+                if ask.Runs == roundsKey(obj.State)
+                    lines(2:3) = ["% The runs of the page Next runs. They were suggested in a window that may have", ...
+                        "% had another condition on the settings; suggestRuns can give others now."];
+                end
+                if height(next.Settings) == 0
+                    lines(end+1) = "next = [];   % there was no run to make";
+                else
+                    lines = [lines, suggestionCode("next", columnsCode(next.Settings), answer.Question, ...
+                        answer.Stop.Chance, answer.Details.Kind)];
+                end
+                return
+            end
+            text = "next = patworks.doe.suggestRuns(" + record.Plan + ", " + record.Results + ", Goals=" + ...
+                stringCode(ask.Goals) + ", ..." + newline + "    Limits=" + numericCode(ask.Limits);
+            if any(ask.Goals == "target")
+                text = text + ", Targets=" + numericCode(ask.Targets);
+            end
+            if any(ask.Importance ~= 1)
+                text = text + ", Importance=" + numericCode(ask.Importance);
+            end
+            text = text + ", NumRuns=" + ask.NumRuns;
+            if any(~isnan(ask.Worth))
+                text = text + ", WorthwhileGain=" + numericCode(ask.Worth);
+            end
+            text = text + ", ..." + newline + "    ResponseNames=" + stringCode(obj.ResponseNames) + ...
+                ", ResponseUnits=" + stringCode(obj.Units);
+            if ~isempty(obj.Constraint)
+                text = text + ", ConstraintFcn=" + names.Constraint;
+            end
+            lines = ["", "% Which runs to make next (this can take a minute)", text + ");"];
+            for k = 1:height(next.Settings)
+                if ~isequaln(next.Settings(k, :), answer.Settings(k, :))
+                    lines(end+1) = "next.Settings(" + k + ", :) = " + tableCode(next.Settings(k, :)) + ...
+                        ";   % changed by hand"; %#ok<AGROW>
+                end
+            end
+        end
+
+        function text = resultsCode(obj, names, runIDs)
+            % The results as a table in the script, after a column RunID (the
+            % code RUNIDS) when that is given.
+            columns = runIDs;
+            for r = 1:numel(obj.ResponseNames)
+                columns(end+1) = obj.responseCode(r, names, false); %#ok<AGROW>
+            end
+            labels = obj.ResponseNames;
+            if ~isempty(runIDs)
+                labels = ["RunID", labels];
+            end
+            text = "table(" + strjoin(columns, ", ") + ", ..." + newline + "    VariableNames=" + ...
+                stringCode(labels) + ")";
+        end
+
+        function text = responseCode(~, r, names, subset)
             % The results of one response in the script (SUBSET: of the runs use).
-            D = obj.dataOf(obj.State);
             base = names.Results;
             rows = "";
             if subset
                 rows = "(use)";
             end
-            switch D.Forms(r)
+            switch names.Forms(r)
                 case "table"
-                    text = base + "." + fieldCode(D.Columns(r)) + rows;
+                    text = base + "." + fieldCode(names.Columns(r)) + rows;
                 case "matrix"
-                    text = base + "(:, " + D.Columns(r) + ")";
+                    text = base + "(:, " + names.Columns(r) + ")";
                     if subset
-                        text = base + "(use, " + D.Columns(r) + ")";
+                        text = base + "(use, " + names.Columns(r) + ")";
                     end
                 case "row"
                     text = "reshape(" + base + rows + ", [], 1)";
                 otherwise
                     text = base + rows;
             end
-            if D.Wrap(r)
+            if names.Wrap(r)
                 text = "double(" + text + ")";
             end
         end
@@ -2368,12 +3318,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % What the Model page says about the model of response R. What the
             % user should act on starts with "Caution".
             entry = obj.View.Entries{r};
+            D = obj.dataOf(obj.State);
             statistics = entry.Analysis.Statistics;
             parts = strings(1, 0);
             if ~isequal(obj.State.Models{r}, obj.StartModels{r})
                 parts(end+1) = "Caution: Terms were chosen after seeing the data; p-values can be too small " + ...
                     "and ranges too narrow.";
-                key = fitKey(r, obj.StartModels{r}, obj.State.Grouped);
+                key = fitKey(r, obj.StartModels{r}, obj.State.Grouped, D.Key);
                 if isKey(obj.Fits, key)
                     before = obj.Fits(key).Analysis.Statistics.PredictedR2;
                     if statistics.PredictedR2 < before - 0.01
@@ -2382,15 +3333,23 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                             "predicts new runs less well.";
                     end
                 end
-            elseif obj.ModelNotes(r) ~= ""
+            elseif obj.ModelNotes(r) ~= "" && D.Key == ""
                 parts(end+1) = "Caution: " + obj.ModelNotes(r);
+            elseif obj.ModelNotes(r) ~= ""
+                parts(end+1) = "Caution: " + obj.ModelNotes(r) + " With the added runs you can try it again.";
             end
-            if hasGroups(obj.dataOf(obj.State)) && ~obj.State.Grouped
+            if hasGroups(D) && ~obj.State.Grouped
                 note = "Ranges assume independent runs.";
                 if obj.GroupNote ~= ""
                     note = obj.GroupNote + " " + note;
+                elseif ~hasGroups(obj.Given)
+                    note = "Added runs were made on another day, and this model does not allow for that. " + ...
+                        """Account for groups of runs"" switches it on.";
                 end
                 parts(end+1) = "Caution: " + note;
+            end
+            if any(D.Outside)
+                parts(end+1) = "Caution: " + outsideText(D);
             end
             [note, misfit] = misfitText(entry);
             if misfit
@@ -2442,8 +3401,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % Two lines above the page buttons.
             D = obj.dataOf(obj.State);
             count = numel(obj.ResponseNames);
-            text = plural(numel(obj.Schema.Names), "factor") + " · " + plural(height(D.Runs), "run") + " · " + ...
-                plural(count, "response");
+            runs = plural(height(D.Runs), "run");
+            if height(D.Runs) > D.NumGiven
+                runs = D.NumGiven + " + " + (height(D.Runs) - D.NumGiven) + " runs";
+            end
+            text = plural(numel(obj.Schema.Names), "factor") + " · " + runs + " · " + plural(count, "response");
             used = sum(~isnan(D.Y), 1);
             short = find(used < height(D.Runs));
             second = "Every run has its results";
@@ -2452,6 +3414,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             if D.Kind == "example"
                 second = "Simulated example · " + lower(extractBefore(second, 2)) + extractAfter(second, 1);
+            end
+            if any(D.Outside)
+                second = outsideText(D);
             end
             if ~isempty(obj.OpeningNotes)
                 second = strjoin(obj.OpeningNotes, " ");
@@ -2473,16 +3438,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
             label = @(parent, text) uilabel(parent, 'Text', text, 'FontColor', T.Text);
 
-            summary = obj.summaryText();
-            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, 'Tag', 'Summary', ...
-                'FontColor', T.MutedText, 'VerticalAlignment', 'top');
+            obj.UI.Summary = uilabel(side, 'Text', '', 'Tag', 'Summary', 'FontColor', T.MutedText, ...
+                'VerticalAlignment', 'top');               % filled by syncControls
             obj.addSide(obj.UI.Summary, 34);
-            pages = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', '1x', '1x'}, plain{:});
-            obj.UI.Pages = gobjects(1, 3);
-            names = ["goals" "model" "confirm"];
+            names = ["goals" "model" "confirm" "next"];
             tips = ["Goals, the map and the best setting (1)", "The model of the response shown (2)", ...
-                "New runs at the setting (3)"];
-            for k = 1:3
+                "New runs at the setting (3)", "Which runs to make next, and when to stop (4)"];
+            pages = uigridlayout(side, [1 4], 'ColumnWidth', {'1x', '1x', '1x', '1x'}, plain{:});
+            obj.UI.Pages = gobjects(1, 4);
+            for k = 1:numel(names)
                 obj.UI.Pages(k) = uibutton(pages, 'Text', pageTitle(names(k)), 'Tag', "Page:" + names(k), ...
                     'Tooltip', tips(k), 'UserData', names(k), ...
                     'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.showPage(names(k))));
@@ -2612,11 +3576,89 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.UI.Verdict = uilabel(side, 'Text', '', 'Tag', 'Verdict', 'FontColor', T.Text, ...
                 'WordWrap', 'on', 'VerticalAlignment', 'top');
             obj.addSide(obj.UI.Verdict, 170, "confirm");
+            obj.UI.AnotherDay = uicheckbox(side, 'Text', 'Made on another day', 'Tag', 'AnotherDay', ...
+                'Value', true, 'FontColor', T.Text, 'Tooltip', ['Runs of one day can all lie a little higher or ' ...
+                'lower. On: the new runs are a block of their own in the plan. Off: they belong to the block of ' ...
+                'the last run']);
+            obj.addSide(obj.UI.AnotherDay, row, "confirm");
+            obj.UI.AddConfirmation = uibutton(side, 'Text', 'Add these runs to the data', ...
+                'Tag', 'AddConfirmation', 'ButtonPushedFcn', @(~, ~) obj.guarded(@() ...
+                obj.addConfirmation(AnotherDay=logical(obj.UI.AnotherDay.Value))));
+            obj.addSide(obj.UI.AddConfirmation, row, "confirm");
+
+            obj.buildNextSide(side, plain, label);
 
             part = tic;
             obj.buildPlots();
             obj.openingPhase("plots", part);      % part of "side bar and controls"
             obj.layoutSidebar();
+        end
+
+        function buildNextSide(obj, side, plain, label)
+            % The side bar of the page Next runs.
+            T = patworks.app.internal.AppTheme;
+            row = T.RowHeight;
+            obj.addSide(T.heading(side, 'Next runs'), T.HeadingHeight, "next");
+            responseRow = uigridlayout(side, [1 2], 'ColumnWidth', {60, '1x'}, plain{:});
+            label(responseRow, 'Response');
+            obj.UI.NextResponse = uidropdown(responseRow, 'Tag', 'NextResponse', ...
+                'Items', cellstr(obj.ResponseNames), 'ItemsData', cellstr(obj.ResponseNames), ...
+                'Tooltip', 'The response of both plots and of the expected range', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.selectResponse(source.Value)));
+            obj.addSide(responseRow, row, "next");
+            obj.UI.NextGoals = uilabel(side, 'Text', '', 'Tag', 'NextGoals', 'FontColor', T.Text, ...
+                'WordWrap', 'on', 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.NextGoals, row, "next");
+            obj.UI.NextGoalsRow = numel(obj.Side);          % its height follows the text
+            runRow = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', 64, '1x'}, plain{:});
+            label(runRow, 'Runs');
+            count = 3;
+            if ~isempty(obj.State.Next)
+                count = obj.State.Next.Ask.NumRuns;
+            end
+            obj.UI.NextCount = uispinner(runRow, 'Tag', 'NextCount', 'Limits', [1 8], 'Value', count, ...
+                'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', 'Tooltip', ...
+                ['Runs in this round. With 3 or more, one goal and no limits, the last run fills the largest gap ' ...
+                'between all runs, in case there is a second peak']);
+            obj.UI.Suggest = uibutton(runRow, 'Text', 'Suggest runs', 'Tag', 'SuggestRuns', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onSuggest()));
+            obj.addSide(runRow, row, "next");
+            fileRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', '1x'}, plain{:});
+            obj.UI.SaveNext = uibutton(fileRow, 'Text', 'Save sheet...', 'Tag', 'SaveNextSheet', ...
+                'Tooltip', 'Write a CSV file with one row per suggested run', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.saveNextFromDialog()));
+            obj.UI.ReadNext = uibutton(fileRow, 'Text', 'Read results...', 'Tag', 'ReadNextSheet', ...
+                'Tooltip', 'Read the filled sheet; in MATLAB Online upload it first', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.readNextFromDialog()));
+            obj.addSide(fileRow, row, "next");
+            obj.UI.NextDay = uicheckbox(side, 'Text', 'This round is another day', 'Tag', 'NextDay', ...
+                'Value', true, 'FontColor', T.Text, 'Tooltip', ['Runs of one day can all lie a little higher or ' ...
+                'lower. On: this round is a block of its own in the plan. Off: it belongs to the block of the ' ...
+                'last run']);
+            obj.addSide(obj.UI.NextDay, row, "next");
+            addRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', '1x'}, plain{:});
+            obj.UI.AddNext = uibutton(addRow, 'Text', 'Add to the data', 'Tag', 'AddNextRuns', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() ...
+                obj.addRuns(AnotherDay=logical(obj.UI.NextDay.Value))));
+            obj.UI.DropNext = uibutton(addRow, 'Text', 'Drop these runs', 'Tag', 'DropNextRuns', ...
+                'Tooltip', 'Forget the suggested runs and what was typed for them', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.dropRuns()));
+            obj.addSide(addRow, row, "next");
+            obj.addSide(T.heading(side, 'Is it time to stop?'), T.HeadingHeight, "next");
+            worthRow = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', 56, '1x'}, plain{:});
+            label(worthRow, 'A gain worth a run');
+            obj.UI.Worth = uieditfield(worthRow, 'text', 'Tag', 'WorthRun', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setWorthRun(typedNumber(source.Value, NaN))));
+            obj.UI.WorthUnit = label(worthRow, '');
+            obj.addSide(worthRow, row, "next");
+            obj.UI.Advice = uitextarea(side, 'Value', {''}, 'Editable', 'off', 'Tag', 'Advice', ...
+                'FontName', T.FontName, 'FontSize', T.StatusFontSize, 'FontColor', T.Text, ...
+                'BackgroundColor', T.Sidebar, 'WordWrap', 'on');
+            obj.addSide(obj.UI.Advice, '20x', "next");      % the height that is left
+            obj.UI.ConfirmBest = uibutton(side, 'Text', 'Confirm the best setting', 'Tag', 'ConfirmBest', ...
+                'Tooltip', 'Plan new runs at the setting recommended here, on the page Confirm', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.confirmBest()));
+            obj.addSide(obj.UI.ConfirmBest, row, "next");
         end
 
         function buildMapAxes(obj, side, plain, label)
@@ -2693,7 +3735,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function shown = sidebarShown(obj)
             % Which named rows of the side bar are shown now.
             goals = obj.Page == "goals";
-            shown = struct('goals', goals, 'model', obj.Page == "model", 'confirm', obj.Page == "confirm");
+            shown = struct('goals', goals, 'model', obj.Page == "model", 'confirm', obj.Page == "confirm", ...
+                'next', obj.Page == "next");
             shown.target = goals && obj.State.Goals(obj.Response) == "target";
             shown.groups = shown.model && hasGroups(obj.dataOf(obj.State));
             names = obj.Schema.Names;
@@ -2704,8 +3747,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function layoutSidebar(obj)
             % The rows shown first, in order, each at its height, then the
-            % row that takes the rest of the height; the hidden rows after
-            % it, at height 0 and not visible (as in the Validation window).
+            % row that takes the rest of the height, then one row of height 0
+            % that holds everything hidden (as in the Experiment window). A
+            % row of height 0 still takes its row spacing: one row per hidden
+            % control would make the pages scroll in a small window.
             shown = obj.sidebarShown();
             side = obj.Layout.Sidebar;
             count = numel(obj.Side);
@@ -2717,12 +3762,17 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             order = [find(on), find(~on)];
             visibleCount = nnz(on);
-            heights = [{obj.Side(on).Height}, {'1x'}, repmat({0}, 1, count - visibleCount)];
+            heights = [{obj.Side(on).Height}, {'1x'}, {0}];
             if ~isequal(side.RowHeight, heights)
-                side.RowHeight = heights;
+                % Rows go only after the controls in them have moved.
+                spare = max(0, numel(side.RowHeight) - numel(heights));
+                side.RowHeight = [heights, repmat({0}, 1, spare)];
             end
             for r = 1:count
-                place = r + (r > visibleCount);
+                place = r;
+                if r > visibleCount
+                    place = visibleCount + 2;
+                end
                 handle = obj.Side(order(r)).Handle;
                 if handle.Layout.Row ~= place
                     handle.Layout.Row = place;
@@ -2731,6 +3781,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 if handle.Visible ~= visible
                     handle.Visible = visible;
                 end
+            end
+            if numel(side.RowHeight) ~= numel(heights)
+                side.RowHeight = heights;
             end
         end
 
@@ -2742,7 +3795,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if ~obj.proposalHolds(state)
                 obj.Proposal = [];
             end
-            for k = 1:3
+            summary = obj.summaryText();
+            if string(obj.UI.Summary.Text) ~= summary
+                set(obj.UI.Summary, 'Text', summary, 'Tooltip', summary);
+            end
+            for k = 1:numel(obj.UI.Pages)
                 button = obj.UI.Pages(k);
                 if string(button.UserData) == obj.Page
                     T.primary(button);
@@ -2756,14 +3813,20 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
             end
             obj.buildShownPage();
+            if obj.Page == "next"
+                obj.UI.NextGoals.Text = obj.askedText(state);
+                obj.Side(obj.UI.NextGoalsRow).Height = T.wrappedHeight(obj.UI.NextGoals.Text);
+            end
             obj.layoutSidebar();
             switch obj.Page
                 case "goals"
                     obj.syncGoals(state, r);
                 case "model"
                     obj.syncModel(state, r);
-                otherwise
+                case "confirm"
                     obj.syncConfirmation(state);
+                otherwise
+                    obj.syncNext(state, r);
             end
         end
 
@@ -2897,6 +3960,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 color = T.Error;
             end
             obj.UI.Verdict.FontColor = color;
+            reason = obj.addReason();
+            tip = "All pages then use these runs too; the plan and results in result(app) hold them";
+            if reason ~= ""
+                tip = reason;
+            end
+            set(obj.UI.AddConfirmation, 'Enable', matlab.lang.OnOffSwitchState(reason == ""), 'Tooltip', tip);
         end
 
         function [text, kind] = verdict(obj)
@@ -2905,6 +3974,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             confirm = obj.State.Confirm;
             if isempty(confirm)
                 text = "Choose a setting, plan a few runs there, and compare their results with the model.";
+                rounds = obj.State.Rounds;
+                if ~isempty(rounds) && rounds(end).Type == "confirmation"
+                    text = "The confirmation runs are now part of the data. New runs are needed to confirm the " + ...
+                        "new model.";
+                end
                 return
             end
             result = obj.View.Confirmation;
@@ -2912,7 +3986,18 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 text = "Fill in the results of the new runs.";
                 return
             end
+            known = obj.knownRuns(confirm);
+            if known ~= ""
+                kind = "error";
+                text = "The same results are in the data already (" + known + "), so they cannot confirm the " + ...
+                    "model. Add them only if they are new runs that gave equal values.";
+                return
+            end
             caution = "";
+            basis = "";
+            if ~isempty(smoothNames(confirm))
+                basis = " The ranges come from the smooth model of the page Next runs.";
+            end
             if confirm.SettingsDiffer
                 caution = "The sheet names another setting than the planned one; compared at the planned one. ";
             end
@@ -2940,7 +4025,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 byChance = round(100*(1 - obj.Confidence^nnz(judged)));
                 text = caution + strjoin(outside.', ", ") + verb + ": the model is off at this setting, or " + ...
                     "something changed since the experiment. By chance alone a mean lies outside in about " + ...
-                    byChance + " of 100 confirmations." + missed + " Add runs near this setting or refit.";
+                    byChance + " of 100 confirmations." + missed + " Add runs near this setting or refit." + basis;
                 return
             end
             if all(judged)
@@ -2958,12 +4043,45 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                         strjoin(result.Response(measured & ~judged).', ", ") + ".";
                 end
             end
-            text = caution + text + missed + " This holds for this setting only.";
+            text = caution + text + missed + " This holds for this setting only." + basis;
+        end
+
+        function text = knownRuns(obj, confirm)
+            % The runs of a round with the settings and results of CONFIRM, ""
+            % without: the sheet of runs that were added was read again, here
+            % or in a window opened with the plan that has them. One value
+            % alone can be equal by chance.
+            text = "";
+            [made, values] = confirmedRuns(confirm);
+            if nnz(~isnan(values)) < 2
+                return
+            end
+            D = obj.dataOf(obj.State);
+            if ~isfield(D.Plan, 'RoundNumber')
+                return
+            end
+            has = ~isnan(values);
+            numbers = unique(D.Plan.RoundNumber);
+            for number = reshape(numbers(2:end), 1, [])          % the first round is the plan itself
+                rows = find(D.Plan.RoundNumber == number);
+                known = D.FullY(rows, :);
+                if isequal(~isnan(known), has) && ...
+                        all(abs(known(has) - values(has)) <= 1e-9*max(1, abs(values(has)))) && ...
+                        sameSettings(obj.Schema, D.Runs(rows, :), made)
+                    text = D.RunIDs(rows(1));
+                    if numel(rows) > 1
+                        text = text + " to " + D.RunIDs(rows(end));
+                    end
+                    return
+                end
+            end
         end
 
         function tf = judgeable(obj)
             % Per response (a column): did the runs leave a scatter to judge by?
+            % The smooth model always has one: its range is NaN without.
             tf = reshape(cellfun(@(entry) entry.HasError, obj.View.Entries), [], 1);
+            tf = tf | ismember(obj.ResponseNames, smoothNames(obj.State.Confirm)).';
         end
 
         function text = noRangeText(obj, measured)
@@ -2981,6 +4099,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 text = "Mean of " + plural(numRuns, "run");
             end
             structure = obj.View.Entries{1}.Model.ErrorStructure;
+            used = smoothNames(obj.State.Confirm);
+            if ~isempty(used)
+                structure = obj.smoothModel(obj.State, used).ErrorStructure;
+            end
             if structure.Type == "mixed"
                 text = text + " in one new group";
                 if structure.BlockEffects == "fixed"
@@ -2988,6 +4110,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
             elseif structure.Type == "fixed-blocks"
                 text = text + " for an average block";
+            end
+            if ~isempty(used)
+                text = text + " · by the smooth model";
             end
         end
 
@@ -3056,6 +4181,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             row = event.Indices(1);
             r = event.Indices(2) - 1;
             state.Confirm.Values(row, r) = typedNumber(event.NewData, NaN);
+            if isfield(state.Confirm, 'States') && ~isnan(state.Confirm.Values(row, r))
+                state.Confirm.States(row) = "";                % it has a result after all
+            end
             obj.edit(sprintf("CONF-%02d: %s", row, obj.ResponseNames(r)), state);
         end
 
@@ -3147,11 +4275,703 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
         end
 
+        % ---- next runs -------------------------------------------------------
+
+        function requireIdle(obj)
+            if obj.IsRunning
+                error('patworks:app:Busy', 'The next runs are being computed: stop that first (Esc).');
+            end
+        end
+
+        function requireFree(obj)
+            obj.requireWindow();
+            obj.requireIdle();
+        end
+
+        function ask = askOf(obj, state, numRuns)
+            % What suggestRuns is asked for STATE. The gain is given for every
+            % response with a goal, or for none.
+            hasGoal = isGoal(state.Goals);
+            worth = state.Worth;
+            worth(~hasGoal) = NaN;
+            if any(isnan(worth(hasGoal)))
+                worth(:) = NaN;
+            end
+            ask = struct('NumRuns', numRuns, 'Goals', state.Goals, 'Limits', state.Limits, ...
+                'Targets', state.Targets, 'Importance', state.Importance, 'Worth', worth, ...
+                'Runs', roundsKey(state), 'Condition', obj.conditionStamp());
+        end
+
+        function tf = isStale(obj, state)
+            % Were the suggested runs computed for other goals, gains, data or
+            % another condition?
+            tf = ~isempty(state.Next) && ~isequaln(obj.askOf(state, state.Next.Ask.NumRuns), state.Next.Ask);
+        end
+
+        function answer = answerOf(obj, state)
+            % The answer of suggestRuns that STATE holds, [] without.
+            answer = [];
+            if ~isempty(state) && ~isempty(state.Next)
+                answer = obj.Suggestions(char(state.Next.Key));
+            end
+        end
+
+        function best = recommended(obj, state)
+            % Its best setting (struct Best), [] without or when it is out of date.
+            best = [];
+            answer = obj.answerOf(state);
+            if ~isempty(answer) && height(answer.Best.Setting) == 1 && ~obj.isStale(state)
+                best = answer.Best;
+            end
+        end
+
+        function next = nextRun(obj, k)
+            % The suggested runs of the state, of which K must be one.
+            next = obj.State.Next;
+            count = nextRows(obj.State);
+            if count == 0
+                error('patworks:app:NotAvailable', 'There are no suggested runs: ask for them first (suggestRuns).');
+            elseif k > count
+                error('patworks:app:PointIndex', 'The suggested runs are 1 to %d.', count);
+            end
+        end
+
+        function reason = suggestReason(obj)
+            % Why no runs can be suggested now ("" = they can).
+            reason = obj.roundsReason();
+            if reason == "" && all(obj.State.Goals == "none")
+                reason = "Set a goal or a limit on page Goals first. Without one, no run is better than another.";
+            elseif reason == "" && isTyped(obj.State)
+                reason = "Add the results to the data first, or drop these runs.";
+            end
+        end
+
+        function reason = addNextReason(obj)
+            % Why the suggested runs cannot be added now ("" = they can).
+            reason = "";
+            if nextRows(obj.State) == 0
+                reason = "There are no suggested runs.";
+            elseif ~isTyped(obj.State)
+                reason = "Type a result for at least one run first, or choose its State.";
+            end
+        end
+
+        function r = worthResponse(obj, state)
+            % The response that the field "A gain worth a run" is for: the one
+            % shown, else the first with a goal (0 without).
+            r = obj.Response;
+            if ~isGoal(state.Goals(r))
+                r = max([0, find(isGoal(state.Goals), 1)]);
+            end
+        end
+
+        function answer = runSuggestion(obj, ask)
+            % patworks.doe.suggestRuns for ASK. [] when it was stopped or the
+            % window was closed meanwhile.
+            answer = [];
+            [plan, results] = obj.recordOf(obj.State);
+            args = {'Goals', ask.Goals, 'Limits', ask.Limits, 'NumRuns', ask.NumRuns, ...
+                'ResponseNames', obj.ResponseNames, 'ResponseUnits', obj.Units};
+            if any(ask.Goals == "target")
+                args = [args, {'Targets', ask.Targets}];
+            end
+            if any(ask.Importance ~= 1)
+                args = [args, {'Importance', ask.Importance}];
+            end
+            if any(~isnan(ask.Worth))
+                args = [args, {'WorthwhileGain', ask.Worth}];
+            end
+            if ~isempty(obj.Constraint)
+                args = [args, {'ConstraintFcn', obj.Constraint}];
+            end
+            obj.IsRunning = true;
+            obj.CancelRequested = false;
+            running = onCleanup(@() obj.endRun());
+            obj.showRunning(true);
+            obj.showStep("Fitting the smooth model ...");
+            if obj.hasWindow()
+                obj.syncNext(obj.State, obj.Response);
+            end
+            drawnow;
+            try
+                answer = patworks.doe.suggestRuns(plan, results, args{:}, ProgressFcn=@(info) obj.onRunStep(info));
+            catch problem
+                clear running
+                if ~isvalid(obj) || obj.IsClosed
+                    return                       % the window was closed meanwhile
+                end
+                if problem.identifier == "patworks:doe:SearchStopped"
+                    obj.setStatus("Stopped. Nothing was changed.");
+                    return
+                end
+                rethrow(problem);
+            end
+            clear running
+            if ~isvalid(obj) || obj.IsClosed
+                answer = [];
+                return
+            end
+            obj.Counters.Suggestions = obj.Counters.Suggestions + 1;
+            answer.ConstraintFcn = [];           % a saved window holds no function; result puts it back
+        end
+
+        function stop = onRunStep(obj, info)
+            % Called by suggestRuns after each step.
+            stop = true;
+            if ~isvalid(obj)
+                return
+            end
+            if ~obj.CancelRequested
+                text = "Fitting the smooth model ...";
+                if info.Phase == "search" && info.Run == 0
+                    text = "Looking for the best setting ...";
+                elseif info.Phase == "search"
+                    text = "Choosing run " + info.Run + " of " + info.NumRuns + " ...";
+                end
+                obj.showStep(text);
+            end
+            if ~isempty(obj.ProgressFcn)
+                obj.ProgressFcn(obj, info);
+            end
+            drawnow limitrate;
+            if isvalid(obj)
+                stop = obj.CancelRequested || obj.IsClosed;
+            end
+        end
+
+        function showStep(obj, text)
+            % What is being computed, in the status bar and as the headline.
+            if obj.Status == text
+                return
+            end
+            obj.setStatus(text);
+            if obj.hasWindow() && isfield(obj.UI, 'NextHeadline')
+                obj.UI.NextHeadline.Text = text;
+            end
+        end
+
+        function endRun(obj)
+            if isvalid(obj)
+                obj.IsRunning = false;
+                obj.CancelRequested = false;
+                if obj.hasWindow()
+                    obj.showRunning(false);
+                    if obj.Page == "next"
+                        obj.syncNext(obj.State, obj.Response);
+                    end
+                end
+            end
+        end
+
+        function [plan, entry] = grownPlan(obj, state, anotherDay)
+            % The plan with the suggested runs of STATE, and their round (see
+            % newRound), of which addRuns gives what the model expects.
+            next = state.Next;
+            answer = obj.answerOf(state);
+            entry = newRound("suggested", next.Settings, next.Made, next.Values, next.States);
+            entry.Randomize = true;
+            entry.Kinds = answer.Details.Kind;
+            entry.Question = answer.Question;
+            entry.StopChance = answer.Stop.Chance;
+            plan = obj.recordOf(state);
+            if ~anotherDay
+                entry.Block = lastBlock(plan);
+            end
+            answer.Settings = next.Settings;               % as they are now, perhaps changed
+            plan = obj.withRound(plan, answer, entry, isempty(state.Rounds));
+            plan.MadeRuns(end-height(next.Made)+1:end, :) = next.Made;
+        end
+
+        function [state, numRead, note] = withSheet(obj, state, file)
+            % STATE with the results of a filled sheet: those of the suggested
+            % runs, and what was missing in the rounds added here. NUMREAD:
+            % runs with something new. NOTE: what could not be used.
+            count = nextRows(state);
+            if count == 0 && isempty(state.Rounds)
+                error('patworks:app:NotAvailable', ...
+                    ['There are no suggested runs whose results could be read. Press Suggest runs first, or ' ...
+                    'open the window with the saved Restore.']);
+            end
+            if count > 0
+                plan = obj.grownPlan(state, true);
+            else
+                plan = obj.recordOf(state);
+            end
+            warned = warning('off', 'patworks:doe:SettingsDiffer');      % said under the table
+            restore = onCleanup(@() warning(warned)); %#ok<NASGU>
+            warned2 = warning('off', 'patworks:doe:ResultsMissing');
+            restore2 = onCleanup(@() warning(warned2)); %#ok<NASGU>
+            [measured, ~, record] = patworks.doe.joinResults(plan, file, ResponseNames=obj.ResponseNames);
+            patworks.doe.internal.codeMadeRuns(obj.Schema, record.MadeRuns);   % refuses one far outside
+            values = measured{:, 2:end};
+            states = unusedStates(record.RunStates);
+            numRead = 0;
+
+            first = height(values) - count;
+            for k = 1:count
+                has = ~isnan(values(first + k, :));
+                if any(has) || states(first + k) ~= ""
+                    state.Next.Values(k, has) = values(first + k, has);
+                    state.Next.States(k) = states(first + k);
+                    state.Next.Made(k, :) = record.MadeRuns(first + k, :);
+                    numRead = numRead + 1;
+                end
+            end
+
+            last = obj.Given.NumGiven;
+            for k = 1:numel(state.Rounds)
+                entry = state.Rounds(k);
+                rows = last + (1:height(entry.Settings));
+                last = rows(end);
+                fresh = values(rows, :);
+                isOther = ~isnan(entry.Values) & ~isnan(fresh) & ...
+                    abs(entry.Values - fresh) > 1e-9*max(1, abs(entry.Values));
+                if any(isOther, 'all')
+                    error('patworks:app:ResponseValues', ...
+                        '%s has another result in the data than in this sheet. Nothing was changed.', ...
+                        record.RunIDs(rows(find(any(isOther, 2), 1))));
+                end
+                isNew = isnan(entry.Values) & ~isnan(fresh) & entry.States == "";
+                isNamed = all(isnan(entry.Values), 2) & entry.States == "" & states(rows) ~= "";
+                touched = any(isNew, 2) | isNamed;
+                if any(touched)
+                    entry.Values(isNew) = fresh(isNew);
+                    entry.States(isNamed) = states(rows(isNamed));
+                    entry.Made(touched, :) = record.MadeRuns(rows(touched), :);
+                    entry.Stamp = patworks.app.internal.AppWindow.fingerprint(rmfield(entry, 'Stamp'));
+                    state.Rounds(k) = entry;
+                    numRead = numRead + nnz(touched);
+                end
+            end
+
+            note = "";
+            D = obj.Given;
+            late = find(any(isnan(D.FullY) & ~isnan(values(1:D.NumGiven, :)), 2));
+            if ~isempty(late)
+                note = "Not used: the result of " + D.RunIDs(late(1));
+                if numel(late) > 1
+                    note = note + " and " + (numel(late) - 1) + " more";
+                end
+                note = note + ", a run the window was opened with. Open it again with this result.";
+            end
+        end
+
+        function [ids, isWaiting] = lateRuns(obj, state)
+            % The run IDs of the runs added here that still miss a result,
+            % while there are no suggested runs: their sheet can be written.
+            % ISWAITING: which of them have no result at all.
+            ids = strings(0, 1);
+            isWaiting = false(0, 1);
+            if nextRows(state) > 0 || isempty(state.Rounds)
+                return
+            end
+            plan = obj.recordOf(state);
+            values = vertcat(state.Rounds.Values);
+            isLate = any(isnan(values), 2) & vertcat(state.Rounds.States) == "";
+            added = plan.RunIDs(obj.Given.NumGiven+1:end);
+            ids = added(isLate);
+            isWaiting = all(isnan(values(isLate, :)), 2);
+        end
+
+        function confirm = confirmAt(obj, state, setting, values)
+            % New runs at SETTING for state.Confirm. Smooth names the responses
+            % that are compared with the smooth model: when it recommended the
+            % setting, now or when the runs were planned.
+            confirm = struct('Setting', setting, 'Values', values, 'SettingsDiffer', false);
+            used = strings(1, 0);
+            if ~isempty(state.Confirm) && sameSettings(obj.Schema, state.Confirm.Setting, setting)
+                used = smoothNames(state.Confirm);
+            end
+            best = obj.recommended(state);
+            if isempty(used) && ~isempty(best) && sameSettings(obj.Schema, best.Setting, setting)
+                used = obj.answerOf(state).Question.ResponseNames;
+            end
+            if ~isempty(used)
+                confirm.Smooth = used;
+            end
+        end
+
+        function model = smoothModel(obj, state, used)
+            % The smooth model of the responses USED for all runs of STATE, as
+            % suggestRuns fits it.
+            key = smoothKey(roundsKey(state), used);
+            if ~isKey(obj.Smooths, key)
+                [plan, results] = obj.recordOf(state);
+                runs = plan.PhysicalRuns;
+                if isfield(plan, 'MadeRuns')
+                    runs = plan.MadeRuns;
+                end
+                obj.Smooths(key) = patworks.doe.GaussianProcessModel(plan.Schema, runs, ...
+                    results{:, cellstr(used)}, Blocks=plan.Blocks, ResponseNames=used);
+                obj.Counters.SmoothFits = obj.Counters.SmoothFits + 1;
+            end
+            model = obj.Smooths(key);
+        end
+
+        function result = compared(obj, state, models)
+            % The confirmation runs of STATE against MODELS, or against the
+            % smooth model for the responses that Smooth names.
+            confirm = state.Confirm;
+            used = smoothNames(confirm);
+            if isempty(used)
+                result = patworks.doe.confirmRuns(models, confirm.Setting, confirm.Values, ...
+                    ResponseNames=obj.ResponseNames);
+                return
+            end
+            [isUsed, order] = smoothOrder(obj.ResponseNames, used);
+            result = patworks.doe.confirmRuns([{obj.smoothModel(state, used)}, models(~isUsed)], ...
+                confirm.Setting, confirm.Values(:, order), ResponseNames=obj.ResponseNames(order));
+            if ~all(isUsed)
+                back(order) = 1:numel(order);
+                result = result(back, :);
+            end
+        end
+
+        function [predicted, lower, upper] = expectedNext(obj, state)
+            % Prediction and range of one new run for each suggested run and
+            % response of the window; NaN where the smooth model has none.
+            [predicted, lower, upper] = deal(NaN(nextRows(state), numel(obj.ResponseNames)));
+            answer = obj.answerOf(state);
+            if isempty(predicted) || isempty(answer.Model)
+                return
+            end
+            [~, at] = ismember(answer.Question.ResponseNames, obj.ResponseNames);
+            [predicted(:, at), lower(:, at), upper(:, at)] = ...
+                answer.Model.predict(state.Next.Made, Interval="prediction");
+        end
+
+        function syncNext(obj, state, r)
+            % The side bar and the headline of the page Next runs.
+            T = patworks.app.internal.AppTheme;
+            onOff = @(tf) matlab.lang.OnOffSwitchState(tf);
+            count = nextRows(state);
+            obj.UI.NextResponse.Value = char(obj.ResponseNames(r));
+            button = obj.UI.Suggest;
+            if obj.IsRunning
+                plainButton(button);
+                set(button, 'Text', 'Stop', 'FontColor', T.Error, 'Enable', 'on', ...
+                    'Tooltip', 'Stop; nothing is changed (Esc)');
+            else
+                reason = obj.suggestReason();
+                if reason == "" && (isempty(state.Next) || obj.isStale(state))
+                    T.primary(button);
+                else
+                    plainButton(button);
+                end
+                words = "Suggest runs";
+                if ~isempty(state.Next)
+                    words = "Suggest again";
+                end
+                tip = "Compute which runs to make next for the goals of page Goals (R)";
+                if reason ~= ""
+                    tip = reason;
+                end
+                set(button, 'Text', words, 'Enable', onOff(reason == ""), 'Tooltip', tip);
+            end
+            isLate = ~isempty(obj.lateRuns(state));
+            tip = "Write a CSV file with one row per suggested run";
+            if isLate
+                tip = "Write a CSV file with the added runs that still miss a result";
+            end
+            set(obj.UI.SaveNext, 'Enable', onOff(count > 0 || isLate), 'Tooltip', tip);
+            obj.UI.ReadNext.Enable = onOff(count > 0 || ~isempty(state.Rounds));
+            obj.UI.NextDay.Enable = onOff(count > 0);
+            obj.UI.DropNext.Enable = onOff(count > 0);
+            reason = obj.addNextReason();
+            if reason == ""
+                T.primary(obj.UI.AddNext);
+                reason = "All pages then use these runs too; the plan and results in result(app) hold them";
+                set(obj.UI.AddNext, 'Enable', 'on', 'Tooltip', reason);
+            else
+                plainButton(obj.UI.AddNext);
+                set(obj.UI.AddNext, 'Enable', 'off', 'Tooltip', reason);
+            end
+
+            obj.syncWorth(state);
+            isKnown = ~isempty(obj.recommended(state));
+            obj.UI.ConfirmBest.Enable = onOff(isKnown);
+            [headline, kind, advice] = obj.nextWords(state);
+            color = T.Text;
+            if kind == "warning"
+                color = T.Warning;
+            end
+            set(obj.UI.NextHeadline, 'Text', headline, 'Tooltip', headline, 'FontColor', color);
+            lines = cellstr(splitlines(advice));
+            if ~isequal(obj.UI.Advice.Value, lines)
+                obj.UI.Advice.Value = lines;
+            end
+        end
+
+        function syncWorth(obj, state)
+            % The gain worth a run, with the scatter of one run as a hint.
+            r = obj.worthResponse(state);
+            field = obj.UI.Worth;
+            field.Enable = matlab.lang.OnOffSwitchState(r > 0);
+            [value, hint, unit] = deal("");
+            tip = "Set a goal on page Goals first";
+            if r > 0
+                name = obj.ResponseNames(r);
+                value = limitText(state.Worth(r));
+                scatter = obj.scatterOf(state, r);
+                if ~isnan(scatter)
+                    hint = string(sprintf('%.2g', scatter));
+                end
+                unit = "in " + name;
+                if obj.Units(r) ~= ""
+                    unit = obj.Units(r) + " of " + name;
+                end
+                tip = "The smallest improvement of " + name + " that is worth more runs to you. Advice to stop " + ...
+                    "needs it; empty: the chance is given for the scatter of one run (in grey)";
+                if nnz(isGoal(state.Goals)) > 1
+                    tip = tip + ". With several goals each needs one: choose the response above";
+                end
+            end
+            set(field, 'Value', value, 'Placeholder', hint, 'Tooltip', tip);
+            set(obj.UI.WorthUnit, 'Text', unit, 'Tooltip', unit);
+        end
+
+        function value = scatterOf(obj, state, r)
+            % The scatter of one run of response R: of the smooth model, or of
+            % the model of page Model before there is one.
+            value = NaN;
+            answer = obj.answerOf(state);
+            if ~isempty(answer)
+                row = find(answer.ModelCheck.Response == obj.ResponseNames(r), 1);
+                if ~isempty(row)
+                    value = answer.ModelCheck.RunSD(row);
+                    return
+                end
+            end
+            entry = obj.View.Entries{r};
+            if entry.HasError && entry.IsMixed
+                [~, value] = scatterParts(entry.Model);
+            elseif entry.HasError
+                value = entry.Analysis.Statistics.ResidualSD;
+            end
+        end
+
+        function text = askedText(obj, state)
+            % The goals in words, and where to change them.
+            parts = strings(1, 0);
+            for r = find(state.Goals ~= "none")
+                words = obj.goalText(state, r);
+                if state.Goals(r) == "limit"
+                    words = obj.limitsText(state, r);
+                end
+                parts(end+1) = obj.ResponseNames(r) + " " + words + "."; %#ok<AGROW>
+            end
+            if isempty(parts)
+                text = "No goal yet. Set one on page Goals.";
+                return
+            end
+            text = strjoin([parts, "Change this on page Goals."], " ");
+            if state.Require == "interval" && any(isfinite(state.Limits), 'all')
+                text = text + " Here a limit counts as kept with a chance of 80 %.";
+            end
+        end
+
+        function [headline, kind, advice] = nextWords(obj, state)
+            % What to do now in one sentence, and the text of the side bar. Of
+            % an answer both are the words of patworks.doe.suggestRuns, with the
+            % names of the controls for those of its options.
+            kind = "info";
+            advice = "";
+            answer = obj.answerOf(state);
+            if ~isempty(answer)
+                [headline, rest] = whatToDo(windowWords(answer.Advice));
+                parts = [obj.bestText(answer), rest, windowWords(reshape(answer.Remarks, 1, []))];
+                advice = strjoin(parts(parts ~= ""), string(newline) + newline);
+            end
+            if obj.IsRunning
+                headline = obj.Status;
+                return
+            end
+            reason = obj.suggestReason();
+            if isTyped(state)
+                headline = "Add the results to the data, then ask for the next runs.";
+                isWaiting = all(isnan(state.Next.Values), 2) & state.Next.States == "";
+                if any(isWaiting)
+                    headline = "Type the missing results, or add the runs now: " + ...
+                        strjoin(state.Next.RunIDs(isWaiting).', ", ") + " then counts as waiting.";
+                    if nnz(isWaiting) > 1
+                        headline = replace(headline, "then counts", "then count");
+                    end
+                end
+            elseif reason ~= ""
+                headline = reason;
+            elseif isempty(answer)
+                headline = "Press Suggest runs (R) to learn which runs to make next, or that it is time to stop.";
+                if ~isempty(state.Rounds) && state.Rounds(end).Type == "suggested"
+                    headline = "The runs are in the data. Press Suggest runs (R) for the next ones, or for the " + ...
+                        "advice to stop.";
+                end
+                advice = "Nothing is computed before you ask. Then a smooth model of all runs is fitted, which " + ...
+                    "takes from a few seconds to a minute. Stop ends it.";
+            elseif obj.isStale(state)
+                kind = "warning";
+                what = "Goals, gain or data have changed";
+                if state.Next.Ask.Condition ~= obj.conditionStamp()
+                    what = "The condition on the settings may have changed";
+                end
+                headline = what + " since these runs were suggested. Suggest again, or make them anyway.";
+                if nextRows(state) == 0
+                    headline = what + " since this answer. Suggest again.";
+                end
+            end
+            [ids, isWaiting] = obj.lateRuns(state);
+            if any(isWaiting)
+                parts = [advice, "Save sheet writes a sheet of the waiting runs (" + ...
+                    strjoin(ids(isWaiting).', ", ") + "); Read results takes the filled one."];
+                advice = strjoin(parts(parts ~= ""), string(newline) + newline);
+            end
+        end
+
+        function text = bestText(obj, answer)
+            % The setting recommended now, with the range of one new run.
+            text = "";
+            best = answer.Best;
+            if height(best.Setting) == 0
+                return
+            end
+            names = answer.Question.ResponseNames;
+            parts = strings(1, 0);
+            for k = find(~isnan(best.Lower))
+                r = find(obj.ResponseNames == names(k), 1);
+                parts(end+1) = names(k) + " " + obj.spanText(best.Lower(k), best.Upper(k), r); %#ok<AGROW>
+            end
+            text = "Best setting now: " + obj.settingText(best.Setting) + ".";
+            if ~isempty(parts)
+                text = text + " One new run there: " + strjoin(parts, ", ") + ".";
+            end
+        end
+
+        function text = spanText(obj, low, high, r)
+            % "87.5 to 91.1 %", in as many digits as its width deserves.
+            text = patworks.doe.internal.valueText([low, high], high - low, obj.Units(r));
+        end
+
+        function text = nextNote(obj, state)
+            % Why the selected run, and what is expected there.
+            text = "";
+            if nextRows(state) == 0
+                return
+            end
+            k = obj.SelectedRun;
+            next = state.Next;
+            answer = obj.answerOf(state);
+            isChanged = ~isequaln(next.Settings(k, :), answer.Settings(k, :));
+            isMoved = ~sameSettings(obj.Schema, next.Settings(k, :), next.Made(k, :));
+            text = next.RunIDs(k) + ": ";
+            if isChanged
+                text = text + "Changed by hand.";
+            else
+                text = text + answer.Details.Reason(k);
+            end
+            if isMoved
+                text = text + " Made at " + obj.settingText(next.Made(k, :)) + "; that setting counts.";
+            end
+            [~, lower, upper] = obj.expectedNext(state);
+            said = strings(1, 0);
+            if ~isChanged && ~isMoved                  % the reason gives the range of the first goal
+                kinds = answer.Question.Goals;
+                first = [find(isGoal(kinds), 1), find(kinds == "limit", 1)];
+                said = answer.Question.ResponseNames(first(1));
+            end
+            parts = strings(1, 0);
+            for r = find(~isnan(lower(k, :)) & ~ismember(obj.ResponseNames, said))
+                parts(end+1) = obj.ResponseNames(r) + " " + obj.spanText(lower(k, r), upper(k, r), r); %#ok<AGROW>
+            end
+            if ~isempty(parts)
+                word = " Expected: ";
+                if ~isempty(said)
+                    word = " Also: ";
+                end
+                text = text + word + strjoin(parts, ", ") + ".";
+            end
+            chance = answer.Details.LimitChance(k);
+            if ~isChanged && ~isMoved && ~isnan(chance) && any(isfinite(answer.Question.Limits), 'all')
+                text = text + " Chance to keep every limit: " + percentText(chance) + ".";
+            end
+        end
+
+        function onSuggest(obj)
+            % Suggest runs, which is Stop while they are computed.
+            if obj.IsRunning
+                obj.cancelSearch();
+            else
+                obj.suggestRuns(obj.UI.NextCount.Value);
+            end
+        end
+
+        function onNextPicked(obj, event)
+            if ~isempty(event.Indices) && event.Indices(1, 1) ~= obj.SelectedRun && ...
+                    event.Indices(1, 1) <= nextRows(obj.State)
+                obj.selectRun(event.Indices(1, 1));
+            end
+        end
+
+        function onNextEdited(obj, event)
+            % A cell of the table of suggested runs: a setting, a result
+            % (decimal comma or point; empty = none) or the state.
+            state = obj.State;
+            row = event.Indices(1);
+            place = event.Indices(2) - 1;
+            numFactors = numel(obj.Schema.Names);
+            count = numel(obj.ResponseNames);
+            if place <= numFactors
+                obj.setNextRun(row, withValue(obj.Schema, state.Next.Made(row, :), place, event.NewData));
+                return
+            end
+            r = place - numFactors - 1;
+            next = state.Next;
+            if r <= count
+                next.Values(row, r) = typedNumber(event.NewData, NaN);
+                if ~isnan(next.Values(row, r)) && ismember(next.States(row), ["failed" "skipped"])
+                    next.States(row) = "";                     % it has a result after all
+                end
+                action = next.RunIDs(row) + ": " + obj.ResponseNames(r);
+            else
+                next.States(row) = unusedStates(string(event.NewData));
+                action = next.RunIDs(row) + ": " + string(event.NewData);
+            end
+            state.Next = next;
+            obj.SelectedRun = row;
+            obj.edit(action, state);
+        end
+
+        function saveNextFromDialog(obj)
+            obj.requireDialog("Save sheet...", "saveNextSheet(app, file)");
+            name = "waiting-runs.csv";
+            words = 'Save the sheet of the runs without a result';
+            if isempty(obj.lateRuns(obj.State))
+                obj.nextRun(1);
+                plan = obj.recordOf(obj.State);
+                number = 2;
+                if isfield(plan, 'RoundNumber')
+                    number = max(plan.RoundNumber) + 1;
+                end
+                name = "round" + number + ".csv";
+                words = 'Save the sheet of the suggested runs';
+            end
+            [file, folder] = uiputfile('*.csv', words, name);
+            if ~isequal(file, 0)
+                obj.saveNextSheet(fullfile(folder, file), Overwrite=true, ...      % the dialog asked
+                    AnotherDay=logical(obj.UI.NextDay.Value));
+            end
+        end
+
+        function readNextFromDialog(obj)
+            obj.requireDialog("Read results...", "readNextResults(app, file)");
+            [file, folder] = uigetfile({'*.csv;*.txt;*.xlsx', 'Result sheets'}, 'Read the results of the suggested runs');
+            if ~isequal(file, 0)
+                obj.readNextResults(fullfile(folder, file));
+            end
+        end
         % ---- plots -------------------------------------------------------------
 
         function buildPlots(obj)
-            % Three pages on top of each other; only the one shown is visible
-            % and drawn. Model and Confirm are filled when they are first shown.
+            % Four pages on top of each other; only the one shown is visible
+            % and drawn. All but Goals are filled when they are first shown.
             T = patworks.app.internal.AppTheme;
             half = patworks.app.internal.TileHeader.HalfWidth;
             parent = obj.Layout.Plots;
@@ -3160,7 +4980,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             goals = uigridlayout(parent, [2 2], 'RowHeight', {'1.35x', '1x'}, grid{:});
             model = uigridlayout(parent, [2 2], 'RowHeight', {'1x', '1x'}, grid{:}, 'Visible', 'off');
             confirm = uigridlayout(parent, [2 1], 'RowHeight', {'1x', '1x'}, grid{:}, 'Visible', 'off');
-            obj.Layout.Pages = [goals, model, confirm];
+            next = uigridlayout(parent, [3 1], 'RowHeight', {36, '2.1x', '1x'}, grid{:}, 'Visible', 'off');
+            obj.Layout.Pages = [goals, model, confirm, next];
             for page = obj.Layout.Pages
                 page.Layout.Row = 1;
                 page.Layout.Column = 1;
@@ -3182,25 +5003,28 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.Views.Fit.setDiagonal(true);
             obj.buildBestTile(goals);
             obj.Axes.Fit = obj.Views.Fit.Axes;
-            for name = ["MapLimits" "Effects" "Fit" "Tables" "Residuals" "ConfirmTable"]
+            for name = ["MapLimits" "Effects" "Fit" "Tables" "Residuals" "ConfirmTable" "Curves" "Progress"]
                 obj.Drawn.(name) = "";
             end
         end
 
         function buildShownPage(obj)
-            % The plots and tables of Model and Confirm, when the page is first shown.
-            isModel = obj.Page == "model" && ~isfield(obj.Views, 'Residuals');
-            isConfirm = obj.Page == "confirm" && ~isfield(obj.Axes, 'Confirm');
-            if ~isModel && ~isConfirm
+            % The plots and tables of the other pages, when the page is first shown.
+            if obj.Page == "goals" || obj.Page == "model" && isfield(obj.Views, 'Residuals') || ...
+                    obj.Page == "confirm" && isfield(obj.Axes, 'Confirm') || ...
+                    obj.Page == "next" && isfield(obj.Axes, 'Progress')
                 return
             end
             % MATLAB's own navigation goes on the new plots once their
             % ButtonDownFcn are set, as at the opening (plotsAdded).
             setappdata(obj.Figure, 'PATworksNavigationDeferred', true);
-            if isModel
-                obj.buildModelPage(obj.Layout.Pages(2));
-            else
-                obj.buildConfirmPage(obj.Layout.Pages(3));
+            switch obj.Page
+                case "model"
+                    obj.buildModelPage(obj.Layout.Pages(2));
+                case "confirm"
+                    obj.buildConfirmPage(obj.Layout.Pages(3));
+                otherwise
+                    obj.buildNextPage(obj.Layout.Pages(4));
             end
             obj.plotsAdded();
         end
@@ -3260,6 +5084,93 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 'ColumnEditable', [false, true(1, count)], ...
                 'CellEditCallback', @(~, event) obj.guarded(@() obj.onConfirmEdited(event)), ...
                 'Tooltip', 'Type the results here, or read them from the filled sheet. Empty: not measured yet.');
+        end
+
+        function buildNextPage(obj, page)
+            % What to do now, one curve per factor, the progress, and the runs.
+            T = patworks.app.internal.AppTheme;
+            half = patworks.app.internal.TileHeader.HalfWidth;
+            obj.UI.NextHeadline = uilabel(page, 'Text', '', 'Tag', 'NextHeadline', 'FontName', T.FontName, ...
+                'FontSize', T.FontSize, 'FontWeight', 'bold', 'FontColor', T.Text, 'WordWrap', 'on', ...
+                'VerticalAlignment', 'top');
+            obj.UI.NextHeadline.Layout.Row = 1;
+            plots = uigridlayout(page, [1 2], 'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, ...
+                'BackgroundColor', T.Background);
+            plots.Layout.Row = 2;
+            obj.buildCurves(plots, half);
+            [ax, obj.Headers.Progress] = obj.ownPlot(plots, 1, 2, "Progress", "scatter", 3, half);
+            obj.Axes.Progress = ax;
+            ax.ButtonDownFcn = @(~, ~) obj.onOwnPlotPress(ax);
+            ax.YLabel.Interpreter = 'none';
+            obj.Graphics.Progress = progressGraphics(ax);
+
+            tile = uigridlayout(page, [3 1], 'RowHeight', {T.RowHeight, '1x', 48}, 'Padding', [0 0 0 0], ...
+                'RowSpacing', 2, 'BackgroundColor', T.Background);
+            tile.Layout.Row = 3;
+            obj.UI.NextTitle = uilabel(tile, 'Text', '', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
+                'FontWeight', 'bold', 'FontColor', T.Text, 'Tag', 'NextTitle');
+            schema = obj.Schema;
+            count = numel(obj.ResponseNames);
+            headers = ["Run", schema.Names, "Expected", responseLabels(obj.ResponseNames, obj.Units), "State", "Why"];
+            format = repmat({'char'}, 1, numel(headers));
+            for f = find(schema.Types == "categorical")
+                format{f + 1} = reshape(cellstr(schema.Levels{f}), 1, []);
+            end
+            format{end - 1} = {'waiting', 'made', 'failed', 'withdrawn', 'skipped'};
+            isEditable = [false, true(1, numel(schema.Names)), false, true(1, count), true, false];
+            obj.UI.NextTable = uitable(tile, 'Tag', 'NextTable', 'RowName', {}, 'FontSize', T.StatusFontSize, ...
+                'ColumnName', cellstr(headers), 'ColumnFormat', format, 'ColumnEditable', isEditable, ...
+                'ColumnWidth', nextWidths(headers, schema), 'Tooltip', ...
+                ['Type the results here, or read them from the filled sheet. Expected: the 95 % range of one new ' ...
+                'run. State: failed (nothing usable came out), withdrawn (a doubtful result) or skipped (not ' ...
+                'made). A setting can be changed as well'], ...
+                'CellSelectionCallback', @(~, event) obj.guarded(@() obj.onNextPicked(event)), ...
+                'CellEditCallback', @(~, event) obj.guarded(@() obj.onNextEdited(event)));
+            obj.UI.MarkedRun = 0;
+            obj.UI.NextNote = uilabel(tile, 'Text', '', 'Tag', 'NextNote', 'FontName', T.FontName, ...
+                'FontSize', T.StatusFontSize, 'WordWrap', 'on', 'VerticalAlignment', 'top', 'FontColor', T.Text);
+        end
+
+        function buildCurves(obj, parent, infoWidth)
+            % One small plot per factor, all with the same scale up. Up to three
+            % lie below each other, more in two columns.
+            T = patworks.app.internal.AppTheme;
+            schema = obj.Schema;
+            number = min(numel(schema.Names), obj.MaxCurves);
+            numColumns = 1 + (number > 3);
+            holder = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'CurvesTile');
+            holder.Layout.Row = 1;
+            holder.Layout.Column = 1;
+            layout = tiledlayout(holder, ceil(number/numColumns), numColumns, 'TileSpacing', 'compact', ...
+                'Padding', 'compact');
+            set(layout.YLabel, 'String', ' ', 'Interpreter', 'none', 'FontSize', T.points(T.FontSize), ...
+                'Color', T.Text);
+            curves = gobjects(1, number);
+            for f = 1:number
+                ax = nexttile(layout, f);
+                hold(ax, 'on');
+                T.styleAxes(ax, "scatter");
+                ax.Tag = "Curve:" + schema.Names(f);
+                ax.TickLabelInterpreter = 'none';
+                % No toolbar of MATLAB: its button would lie on the name of the
+                % axis above, and there is nothing to zoom into.
+                setappdata(ax, 'PATworksPromptShown', true);
+                ax.FontSize = T.points(T.StatusFontSize);
+                set(ax.XLabel, 'Interpreter', 'none', 'String', factorLabel(schema, f), ...
+                    'FontSize', T.points(T.StatusFontSize));
+                if numColumns == 2 && mod(f, 2) == 0
+                    ax.YTickLabel = {};          % the same scale as its neighbour
+                end
+                curves(f) = ax;
+                graphics(f) = curveGraphics(ax); %#ok<AGROW> a few plots
+                patworks.app.internal.nativeNavigation(ax);
+            end
+            obj.Headers.Curves = patworks.app.internal.TileHeader(curves(1), Tag="CurvesPlot", InfoLines=3, ...
+                InfoWidth=infoWidth, Layout=layout);
+            obj.own(obj.Headers.Curves);
+            obj.Axes.Curves = curves;
+            obj.Graphics.Curves = graphics;
+            obj.Graphics.CurvesLegend = [];
         end
 
         function [ax, header] = ownPlot(obj, page, row, column, name, mode, numLines, infoWidth)
@@ -4334,6 +6245,340 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.Headers.Confirm.setInfo(obj.newRunsText(numRuns) + " · each response on its own scale");
         end
 
+        function drawCurves(obj)
+            % The response shown along every factor, the others at the setting
+            % recommended now, by the smooth model of the last answer.
+            state = obj.State;
+            answer = obj.answerOf(state);
+            r = obj.Response;
+            name = obj.ResponseNames(r);
+            k = [];
+            text = "The curves come with the suggestion";
+            if obj.roundsReason() ~= ""
+                text = "No runs can be suggested here";
+            end
+            if ~isempty(answer)
+                k = find(answer.Question.ResponseNames == name, 1);
+                if isempty(k)
+                    text = name + " has no goal and no limit";
+                    if state.Goals(r) ~= "none"
+                        text = name + " had no goal when these runs were suggested";
+                    end
+                elseif isempty(answer.Model) || height(answer.Best.Setting) == 0
+                    text = "Too few results for a smooth model";
+                    k = [];
+                end
+            end
+            obj.SelectedRun = min(max(obj.SelectedRun, 1), max(nextRows(state), 1));
+            key = "none|" + text;
+            if ~isempty(k)
+                key = strjoin([state.Next.Key, string(r), string(obj.SelectedRun), numberKey(state.Limits), ...
+                    settingsKey(state.Next.Made)], "|");
+            end
+            if key == obj.Drawn.Curves
+                return
+            end
+            obj.Drawn.Curves = key;
+            axesList = obj.Axes.Curves;
+            graphics = obj.Graphics.Curves;
+            number = numel(axesList);
+            obj.Headers.Curves.setTitle(name + ", one factor at a time");
+            for f = 1:number
+                obj.showOwnPlot(axesList(f), graphics(f), ~isempty(k));
+            end
+            if isempty(k)
+                set([graphics.Prompt], 'Visible', 'off');
+                set(graphics(ceil(number/2)).Prompt, 'String', text, 'Visible', 'on');
+                if ~isempty(obj.Graphics.CurvesLegend)
+                    obj.Graphics.CurvesLegend.Visible = 'off';
+                end
+                obj.Headers.Curves.setInfo(" ");
+                axesList(1).Parent.YLabel.String = ' ';
+                return
+            end
+
+            schema = obj.Schema;
+            best = answer.Best;
+            [parts, x, valid] = deal(cell(1, number));
+            for f = 1:number
+                [settings, x{f}, isAllowed] = alongFactor(schema, best.Setting, f);
+                rows = find(isAllowed);
+                rows = rows(patworks.doe.internal.feasibleRuns(obj.Constraint, settings(rows, :)));
+                valid{f} = false(size(isAllowed));
+                valid{f}(rows) = true;
+                parts{f} = settings(rows, :);
+            end
+            [predicted, lower, upper] = answer.Model.predict(vertcat(parts{:}), Interval="prediction");
+            expected = obj.expectedNext(state);
+            level = state.Limits(r, isfinite(state.Limits(r, :)));
+            limits = paddedLimits([lower(:, k); upper(:, k); predicted(:, k); level.'; expected(:, r)]);
+            last = 0;
+            for f = 1:number
+                ax = axesList(f);
+                g = graphics(f);
+                count = numel(x{f});
+                rows = last + (1:nnz(valid{f}));
+                last = last + numel(rows);
+                [middle, low, high] = deal(NaN(count, 1));
+                middle(valid{f}) = predicted(rows, k);
+                low(valid{f}) = lower(rows, k);
+                high(valid{f}) = upper(rows, k);
+                isLabel = schema.Types(f) == "categorical";
+                if isLabel
+                    set(g.Band, 'Visible', 'off');
+                    xs = [x{f}, x{f}, NaN(count, 1)].';
+                    ys = [low, high, NaN(count, 1)].';
+                    set(g.Range, 'XData', xs(:), 'YData', ys(:));
+                    set(g.Mean, 'XData', x{f}, 'YData', middle, 'LineStyle', 'none', 'Marker', 'o');
+                    ax.XLim = [0.5, count + 0.5];
+                    ax.XTick = 1:count;
+                    ax.XTickLabel = cellstr(schema.Levels{f});
+                else
+                    set(g.Range, 'Visible', 'off');
+                    pairs = find(~isnan(low(1:end-1)) & ~isnan(low(2:end)));
+                    if isempty(pairs)
+                        set(g.Band, 'Visible', 'off');
+                    else
+                        set(g.Band, 'Vertices', [x{f}, low; x{f}, high], ...
+                            'Faces', [pairs, pairs + 1, pairs + 1 + count, pairs + count]);
+                    end
+                    set(g.Mean, 'XData', x{f}, 'YData', middle, 'LineStyle', '-', 'Marker', 'none');
+                    bounds = schema.Bounds(f, :);
+                    ax.XLim = bounds + 0.02*diff(bounds)*[-1 1];
+                end
+                ax.YLim = limits;
+                at = placeOn(schema, best.Setting, f);
+                g.BestLine.Value = at;
+                set(g.Best, 'XData', at, 'YData', best.Predicted(k));
+                xs = repmat([ax.XLim, NaN], 1, numel(level));
+                ys = [level; level; NaN(1, numel(level))];
+                set(g.Limit, 'XData', orNaN(xs), 'YData', orNaN(ys(:).'));
+                at = placeOn(schema, state.Next.Made, f);
+                others = setdiff(1:numel(at), obj.SelectedRun);
+                set(g.Runs, 'XData', orNaN(at(others)), 'YData', orNaN(expected(others, r)));
+                chosen = intersect(1:numel(at), obj.SelectedRun);
+                set(g.Selected, 'XData', orNaN(at(chosen)), 'YData', orNaN(expected(chosen, r)));
+            end
+            g = graphics(1);
+            handles = [g.Mean, g.Band, g.Best];
+            if schema.Types(1) == "categorical"
+                handles(2) = g.Range;
+            end
+            labels = ["Prediction", "95 % range of a new run", "Best setting now"];
+            if ~isempty(level)
+                handles(end+1) = g.Limit;
+                words = obj.limitsText(state, r);
+                labels(end+1) = upper1(words);
+            end
+            if height(state.Next.Made) > 1
+                handles = [handles, g.Runs, g.Selected];
+                labels = [labels, "Suggested run", "The one selected"];
+            elseif height(state.Next.Made) == 1
+                handles(end+1) = g.Selected;
+                labels(end+1) = "Suggested run";
+            end
+            obj.Graphics.CurvesLegend = placedLegend(obj.Graphics.CurvesLegend, axesList(1), handles, labels);
+            axesList(1).Parent.YLabel.String = responseLabels(name, obj.Units(r));
+
+            check = answer.ModelCheck(answer.ModelCheck.Response == name, :);
+            info = "Others at the best setting";
+            if height(check) == 1 && ~isnan(check.Error)
+                info = info + " · Error of left-out runs " + shortNumber2(check.Error) + unitAfter(obj.Units(r));
+                if ~isnan(check.QuadraticError)
+                    info = info + " · Quadratic model " + shortNumber2(check.QuadraticError) + unitAfter(obj.Units(r));
+                end
+            end
+            if number < numel(schema.Names)
+                info = info + " · " + number + " of " + numel(schema.Names) + " factors";
+            end
+            obj.Headers.Curves.setInfo(info);
+        end
+
+        function drawProgress(obj)
+            % The results of the response shown in the order made, and the best
+            % run so far by all goals. It needs no model.
+            state = obj.State;
+            r = obj.Response;
+            key = strjoin([string(r), roundsKey(state), strjoin(state.Goals, ","), numberKey(state.Limits), ...
+                numberKey(state.Targets), numberKey(state.Importance)], "|");
+            if key == obj.Drawn.Progress
+                return
+            end
+            obj.Drawn.Progress = key;
+            % A table of runs needs no plan here: not every one can become one.
+            D = obj.dataOf(state);
+            y = D.FullY;
+            total = height(D.Runs);
+            rounds = ones(total, 1);
+            position = (1:total).';
+            if isfield(D.Plan, 'RoundNumber')
+                rounds = D.Plan.RoundNumber;
+            end
+            if isfield(D.Plan, 'RunOrder') && numel(D.Plan.RunOrder) == total
+                position(D.Plan.RunOrder) = 1:total;
+            end
+            [~, order] = sortrows([rounds, position]);
+            [isMet, best] = deal(true(total, 1), zeros(total, 1));
+            hasGoals = any(state.Goals ~= "none");
+            if hasGoals
+                goals = patworks.doe.internal.goalSettings(struct('Goals', state.Goals, 'Limits', state.Limits, ...
+                    'Targets', state.Targets, 'Importance', state.Importance), numel(state.Goals));
+                progress = patworks.doe.internal.runProgress(D.RunIDs, rounds, position, y, goals);
+                [~, rows] = ismember(progress.RunID, D.RunIDs);
+                isMet(rows) = progress.LimitsMet;
+                order = rows;                                % only runs with a result of a goal
+                best = bestRows(progress.BestSoFar, rows);
+            end
+            isBroken = any(y < state.Limits(:, 1).' | y > state.Limits(:, 2).', 2);
+            isOpen = any(~isMet(order) & ~isBroken(order));     % a response with a limit was not measured
+            values = y(order, r);
+            isMet = isMet(order);
+            count = numel(order);
+            x = (1:count).';
+            g = obj.Graphics.Progress;
+            ax = obj.Axes.Progress;
+            isShown = any(~isnan(values));
+            g.Prompt.String = "No results of " + obj.ResponseNames(r);
+            obj.showOwnPlot(ax, g, isShown);
+            obj.Headers.Progress.setTitle("Progress of the best result");
+            if ~isShown
+                obj.Headers.Progress.setInfo(" ");
+                return
+            end
+
+            limited = any(isfinite(state.Limits), 'all');
+            set(g.Met, 'XData', orNaN(x(isMet)), 'YData', orNaN(values(isMet)));
+            set(g.Missed, 'XData', orNaN(x(~isMet)), 'YData', orNaN(values(~isMet)));
+            handles = g.Met;
+            labels = "Run";
+            if limited
+                handles = [g.Met, g.Missed];
+                labels = ["Run, limits met", "Run, a limit missed"];
+                if isOpen
+                    labels(2) = "Run, a limit missed or not measured";
+                end
+            end
+            info = "Set a goal to see the best run";
+            [stepX, stepY] = deal(NaN);
+            if any(best > 0)
+                bestValues = NaN(count, 1);
+                bestValues(best > 0) = y(best(best > 0), r);
+                stepX = reshape([x, x + 1].', 1, []);
+                stepX(end) = count + 0.5;
+                stepY = repelem(bestValues, 2).';
+                handles(end+1) = g.Best;
+                labels(end+1) = "Best so far";
+                info = "Best run: " + D.RunIDs(best(end));
+                if ~isnan(bestValues(end))
+                    info = info + ", " + obj.withUnit(bestValues(end), r);
+                end
+                info = info + " · A single good result can be luck";
+            elseif hasGoals
+                info = "No run has met every limit yet";
+            end
+            set(g.Best, 'XData', stepX, 'YData', stepY);
+
+            [barX, barY] = expectedBars(D.Plan, order, obj.ResponseNames(r));
+            set(g.Expected, 'XData', orNaN(barX), 'YData', orNaN(barY));
+            if ~isempty(barX)
+                handles(end+1) = g.Expected;
+                labels(end+1) = "Range expected before";
+            end
+            level = state.Limits(r, isfinite(state.Limits(r, :)));
+            ax.XLim = [0.5, count + 0.5];
+            ax.YLim = paddedLimits([values; barY(:); level.']);
+            ys = [level; level; NaN(1, numel(level))];
+            set(g.Limit, 'XData', orNaN(repmat([ax.XLim, NaN], 1, numel(level))), 'YData', orNaN(ys(:).'));
+            if ~isempty(level)
+                handles(end+1) = g.Limit;
+                labels(end+1) = upper1(obj.limitsText(state, r));
+            end
+            starts = find(diff(rounds(order)) > 0).' + 0.5;
+            xs = [starts; starts; NaN(1, numel(starts))];
+            ys = repmat([ax.YLim, NaN], 1, numel(starts));
+            set(g.Rounds, 'XData', orNaN(xs(:).'), 'YData', orNaN(ys));
+            if ~isempty(starts)
+                handles(end+1) = g.Rounds;
+                labels(end+1) = "New round";
+            end
+            steps = [1 2 5 10 20 50 100 200 500];
+            step = steps(min(find([count./steps <= 8, true], 1), end));
+            ax.XTick = step:step:count;
+            ax.XLabel.String = "Run, in the order made";
+            if isempty(D.Position)
+                ax.XLabel.String = "Run, in the order given";
+            end
+            ax.YLabel.String = "Measured " + responseLabels(obj.ResponseNames(r), obj.Units(r));
+            obj.Graphics.Progress.Legend = placedLegend(g.Legend, ax, handles, labels);
+            obj.Headers.Progress.setInfo(info);
+        end
+
+        function drawNextTable(obj)
+            % The suggested runs with what is typed for them.
+            T = patworks.app.internal.AppTheme;
+            state = obj.State;
+            schema = obj.Schema;
+            r = obj.Response;
+            count = nextRows(state);
+            numFactors = numel(schema.Names);
+            numResponses = numel(obj.ResponseNames);
+            cells = repmat({''}, count, numFactors + numResponses + 4);
+            title = "No runs to make";
+            if isempty(state.Next)
+                title = "No runs suggested yet";
+            elseif count > 0
+                title = "Runs to make · expected: 95 % range of " + responseLabels(obj.ResponseNames(r), obj.Units(r));
+                next = state.Next;
+                answer = obj.answerOf(state);
+                [~, lower, upper] = obj.expectedNext(state);
+                for k = 1:count
+                    cells{k, 1} = char(next.RunIDs(k));
+                    for f = 1:numFactors
+                        value = next.Made.(schema.Names(f))(k);
+                        if schema.Types(f) == "categorical"
+                            cells{k, f + 1} = char(string(value));
+                        else
+                            cells{k, f + 1} = sprintf('%.6g', value);
+                        end
+                    end
+                    if ~isnan(lower(k, r))
+                        cells{k, numFactors + 2} = char(patworks.doe.internal.valueText( ...
+                            [lower(k, r), upper(k, r)], upper(k, r) - lower(k, r), ""));
+                    end
+                    for j = 1:numResponses
+                        cells{k, numFactors + 2 + j} = char(limitText(next.Values(k, j)));
+                    end
+                    word = next.States(k);
+                    if word == "" && any(~isnan(next.Values(k, :)))
+                        word = "made";
+                    elseif word == ""
+                        word = "waiting";
+                    end
+                    cells{k, end - 1} = char(word);
+                    cells{k, end} = char(kindWord(answer.Details.Kind(k)));
+                    if ~isequaln(next.Settings(k, :), answer.Settings(k, :))
+                        cells{k, end} = 'changed';
+                    end
+                end
+            end
+            set(obj.UI.NextTitle, 'Text', title, 'Tooltip', title);
+            uit = obj.UI.NextTable;
+            isOther = ~isequal(uit.Data, cells);
+            if isOther
+                uit.Data = cells;
+            end
+            row = obj.SelectedRun*(count > 0);
+            if isOther || ~isequal(obj.UI.MarkedRun, row)
+                obj.UI.MarkedRun = row;
+                removeStyle(uit);
+                if row > 0
+                    addStyle(uit, uistyle('BackgroundColor', T.ListSelection), 'row', row);
+                end
+            end
+            note = obj.nextNote(state);
+            set(obj.UI.NextNote, 'Text', note, 'Tooltip', note);
+        end
+
         function runs = confirmationRuns(obj, setting, count)
             % New runs at one setting in the form that joinResults reads.
             runs = struct('Schema', obj.Schema, 'PhysicalRuns', setting(ones(count, 1), :), ...
@@ -4358,7 +6603,7 @@ end
 function D = readPlan(D, plan)
     % The runs of a plan in standard order, its model and what limits it.
     D.Schema = plan.Schema;
-    D.Runs = plan.PhysicalRuns;
+    D = withPlan(D, plan);
     D.RunIDs = reshape(string(plan.RunIDs), [], 1);
     count = height(D.Runs);
     D.Position = [];
@@ -4374,6 +6619,30 @@ function D = readPlan(D, plan)
     end
     if isfield(plan, 'Terms') && isnumeric(plan.Terms) && ~isempty(plan.Terms)
         D.PlanTerms = double(plan.Terms);
+    end
+end
+
+function D = withPlan(D, plan)
+    % The plan, and the settings of its runs: those that were really used
+    % where the plan has them (joinResults, addRuns).
+    D.Plan = plan;
+    D.RunsField = "PhysicalRuns";
+    if isfield(plan, 'MadeRuns') && istable(plan.MadeRuns) && height(plan.MadeRuns) == height(plan.PhysicalRuns)
+        D.RunsField = "MadeRuns";
+    end
+    D.Runs = plan.(D.RunsField);
+end
+
+function D = withoutOutside(D, schema)
+    % FullY keeps every result; Y has none of a run that was made outside a
+    % bound, because the models take no run there. More than a tenth of the
+    % range outside is an error, as in suggestRuns.
+    D.FullY = D.Y;
+    D.Outside = false(height(D.Runs), 1);
+    if D.RunsField == "MadeRuns"
+        [~, inside] = patworks.doe.internal.codeMadeRuns(schema, D.Runs);
+        D.Outside = ~inside;
+        D.Y(D.Outside, :) = NaN;
     end
 end
 
@@ -4396,15 +6665,17 @@ function D = readRuns(D, schema, runs)
     D.PlanTerms = [];
 end
 
-function D = readResponses(D, plan, source, wanted)
+function D = readResponses(D, source, wanted)
     % The results as numbers, and how the script writes each column.
     %   Forms: "table" (a column), "matrix" (a column of numbers), "vector"
     %   or "row" (all of it); Columns: its name or number; Wrap: convert to
     %   double. Joined: the script matches the rows by run ID first.
+    %   PlanRead: it also takes the plan with what the sheet says of the runs.
+    %   IsSheet: the table has a column RunID and the results, nothing else.
     count = height(D.Runs);
+    unused = unusedStates(statesOf(D.Plan, count)) ~= "";
     if istable(source)
-        known = ["RunID" "Block" "StandardOrder" "RunOrder" "RunType" "ReplicateGroup" "ReplicateIndex" ...
-            "WholePlot" D.Schema.Names];
+        known = [patworks.doe.internal.sheetColumns(), D.Schema.Names];
         names = string(source.Properties.VariableNames);
         columns = wanted;
         if isempty(columns)
@@ -4413,8 +6684,15 @@ function D = readResponses(D, plan, source, wanted)
         if isempty(columns)
             error('patworks:app:NoResults', 'The table of results has no column with a response.');
         end
+        hasIDs = ismember("RunID", names) && D.Kind ~= "runs";
+        hasStates = ismember("State", names) && ~ismember("State", [D.Schema.Names, columns]);
+        if hasStates && ~hasIDs && any(unusedStates(source.State) ~= "")
+            error('patworks:app:DataType', ...
+                ['The column State is read for a plan and a column RunID only. Make a plan of these runs ' ...
+                'with patworks.doe.addRuns, or put NaN for the results that must not be used.']);
+        end
         inOrder = height(source) == count && all(ismember(columns, names));
-        if inOrder && ismember("RunID", names) && D.Kind ~= "runs"
+        if inOrder && hasIDs
             inOrder = isequal(reshape(string(source.RunID), [], 1), D.RunIDs);
         end
         if inOrder
@@ -4422,14 +6700,27 @@ function D = readResponses(D, plan, source, wanted)
                 inOrder = inOrder && isnumeric(source.(name)) && iscolumn(source.(name));
             end
         end
-        if ~inOrder
-            if isempty(plan) || ~ismember("RunID", names)
+        D.IsSheet = inOrder && hasIDs && isequal(sort(names), sort(["RunID", columns]));
+        isUsed = true;
+        if inOrder && any(unused)
+            isUsed = ~any(~isnan(source{unused, columns}), 'all');     % they have no result
+        end
+        if ~inOrder || (hasIDs && (hasStates || ~isUsed))
+            if ~hasIDs
                 error('patworks:app:Rows', ...
                     ['The table of results needs one row per run (%d) and columns of numbers, or a column ' ...
                     'RunID to match a plan.'], count);
             end
-            source = patworks.doe.joinResults(plan, source, ResponseNames=columns);
+            if hasStates || D.RunsField == "MadeRuns"
+                [source, ~, plan] = patworks.doe.joinResults(D.Plan, source, ResponseNames=columns);
+                D = withPlan(D, plan);
+                D.PlanRead = true;
+                unused = false(count, 1);
+            else
+                source = patworks.doe.joinResults(D.Plan, source, ResponseNames=columns);
+            end
             D.Joined = true;
+            D.IsSheet = true;
         end
         Y = zeros(count, numel(columns));
         wrap = false(1, numel(columns));
@@ -4475,11 +6766,36 @@ function D = readResponses(D, plan, source, wanted)
     if any(isinf(Y), 'all')
         error('patworks:app:ResponseValues', 'The results must be finite; use NaN where one is missing.');
     end
+    wrong = find(unused & any(~isnan(Y), 2), 1);
+    if ~isempty(wrong)
+        error('patworks:app:Rows', ...
+            ['The plan says that the result of %s is not to be used (%s), but there is one. Match the results ' ...
+            'to the plan with patworks.doe.joinResults first.'], D.RunIDs(wrong), D.Plan.RunStates(wrong));
+    end
     D.Y = Y;
 end
 
-function D = readStructure(D, plan, options)
+function states = statesOf(plan, count)
+    % The state of every run of a plan, "" without a plan or its record.
+    states = strings(count, 1);
+    if isfield(plan, 'RunStates') && numel(plan.RunStates) == count
+        states = reshape(string(plan.RunStates), [], 1);
+    end
+end
+
+function states = unusedStates(states)
+    % Only the states of runs whose results are not used, "" for the others.
+    if ~(isstring(states) || iscellstr(states) || iscategorical(states))
+        states = strings(numel(states), 1);
+        return
+    end
+    states = lower(strip(string(states)));
+    states(~ismember(states, ["failed" "withdrawn" "skipped"])) = "";
+end
+
+function D = readStructure(D, options)
     % Whole plots, blocks and the constraint: the options, else the plan.
+    plan = D.Plan;
     count = height(D.Runs);
     D.WholePlots = groupNumbers(options.WholePlots, count, "WholePlots");
     if isempty(D.WholePlots) && isfield(plan, 'WholePlots') && ~isempty(plan.WholePlots)
@@ -4487,6 +6803,7 @@ function D = readStructure(D, plan, options)
         D.PlotsFromPlan = true;
     end
     D.Blocks = groupNumbers(options.Blocks, count, "Blocks");
+    D.BlockLabels = D.Blocks;
     if isempty(D.Blocks) && isfield(plan, 'Blocks') && numel(unique(plan.Blocks)) > 1
         D.Blocks = groupNumbers(plan.Blocks, count, "Blocks");      % the plan can hold text
         D.BlocksFromPlan = true;
@@ -4608,6 +6925,435 @@ function args = groupArgs(D, use, grouped)
     if blocksUsed(D, use)
         args = [args, {'Blocks', D.Blocks(use), 'BlockEffects', D.BlockEffects}];
     end
+end
+
+% ---- rounds of added runs --------------------------------------------------
+
+function entry = newRound(type, settings, made, values, states)
+    % One round of added runs, plain values only (it is saved with the state).
+    %   Type        "confirmation", "suggested" or "added"
+    %   Settings    the runs as they were planned (table, one row per run)
+    %   Made        the settings really used (table)
+    %   Values      results, one column per response of the window
+    %   States      "failed", "withdrawn", "skipped" or "" per run
+    %   Block       label of the block; [] for a new block
+    %   Randomize   the runs got a random order (addRuns)
+    %   Note        text for the history of the plan
+    %   Kinds       of suggested runs: the column Kind of suggestRuns
+    %   Question, StopChance, Predicted, Covariance - of suggested runs, as in
+    %               the History of patworks.doe.addRuns
+    %   Stamp       a text that names this content, see roundsKey
+    entry = struct('Type', type, 'Settings', settings, 'Made', made, 'Values', values, 'States', states, ...
+        'Block', [], 'Randomize', false, 'Note', "", 'Kinds', strings(0, 1), ...
+        'Question', [], 'StopChance', NaN, 'Predicted', [], ...
+        'Covariance', [], 'Stamp', "");
+end
+
+function key = roundsKey(state)
+    % Names the rounds of a state, "" without. A fit, a search or a map of
+    % other runs has another key.
+    key = "";
+    if isstruct(state) && isfield(state, 'Rounds') && ~isempty(state.Rounds)
+        key = strjoin([state.Rounds.Stamp], "+");
+    end
+end
+
+function runs = suggestionOf(entry)
+    % The runs of a round as addRuns takes them: a table, or with the
+    % question they answer the fields of a result of suggestRuns.
+    runs = entry.Settings;
+    if ~isempty(entry.Question)
+        runs = struct('Settings', runs, 'Question', entry.Question, 'Stop', struct('Chance', entry.StopChance));
+        if any(entry.Kinds == "spread")            % addRuns notes which run fills the gap
+            runs.Details = table(entry.Kinds, VariableNames="Kind");
+        end
+    end
+end
+
+function lines = suggestionCode(name, settings, question, chance, kinds)
+    % The lines that make NAME, as suggestionOf makes it, from the code SETTINGS.
+    lines = name + " = struct('Settings', " + settings + ", 'Question', " + plainCode(question) + ...
+        ", ..." + newline + "    'Stop', struct('Chance', " + numberCode(chance) + "));";
+    if any(kinds == "spread")
+        lines(end+1) = name + ".Details = " + columnsCode(table(kinds, VariableNames="Kind")) + ";";
+    end
+end
+
+function results = roundResults(schema, rounds, ids, names)
+    % The added runs as a sheet for joinResults: RunID, the settings where
+    % they are not all as planned, the State where one is known, the results.
+    results = table(reshape(ids, [], 1), VariableNames="RunID");
+    settings = vertcat(rounds.Settings);
+    made = vertcat(rounds.Made);
+    if ~isequal(settings, made)
+        results = [results, made(:, cellstr(schema.Names))];
+    end
+    states = vertcat(rounds.States);
+    if any(states ~= "")
+        results.State = states;
+    end
+    results = [results, array2table(vertcat(rounds.Values), VariableNames=names)];
+end
+
+function [made, values, states] = confirmedRuns(confirm)
+    % The confirmation runs with a result or a state, at the settings used.
+    count = size(confirm.Values, 1);
+    states = strings(count, 1);
+    if isfield(confirm, 'States')
+        states = confirm.States;
+    end
+    made = confirm.Setting(ones(count, 1), :);
+    if isfield(confirm, 'Made')
+        made = confirm.Made;
+    end
+    kept = any(~isnan(confirm.Values), 2) | states ~= "";
+    made = made(kept, :);
+    values = confirm.Values(kept, :);
+    states = states(kept);
+end
+
+% ---- next runs -------------------------------------------------------------
+
+function tf = isGoal(goals)
+    % Goals that a run can improve on.
+    tf = ismember(goals, ["maximize" "minimize" "target"]);
+end
+
+function key = askKey(ask)
+    % Names what suggestRuns was asked, with the runs it knew.
+    key = char(strjoin([ask.Runs, strjoin(ask.Goals, ","), numberKey(ask.Limits), numberKey(ask.Targets), ...
+        numberKey(ask.Importance), numberKey(ask.Worth), string(ask.NumRuns), ask.Condition], "|"));
+end
+
+function key = smoothKey(rounds, names)
+    key = char(strjoin([rounds, names], "|"));
+end
+
+function names = smoothNames(confirm)
+    % The responses of a confirmation that the smooth model judges.
+    names = strings(1, 0);
+    if isstruct(confirm) && isfield(confirm, 'Smooth')
+        names = confirm.Smooth;
+    end
+end
+
+function [isUsed, order] = smoothOrder(names, used)
+    % Which responses the smooth model judges, and all of them with these first.
+    isUsed = ismember(names, used);
+    order = [find(isUsed), find(~isUsed)];
+end
+
+function count = nextRows(state)
+    % Number of suggested runs in STATE.
+    count = 0;
+    if ~isempty(state.Next)
+        count = height(state.Next.Settings);
+    end
+end
+
+function tf = isTyped(state)
+    % Was a result or a state given for a suggested run?
+    tf = ~isempty(state.Next) && (any(~isnan(state.Next.Values), 'all') || any(state.Next.States ~= ""));
+end
+
+function key = settingsKey(settings)
+    key = "";
+    if height(settings) > 0
+        key = columnsCode(settings);
+    end
+end
+
+function plainButton(button)
+    % A button that is not the next thing to press.
+    T = patworks.app.internal.AppTheme;
+    set(button, 'BackgroundColor', T.Background, 'FontColor', T.Text, 'FontWeight', 'normal');
+end
+
+function [headline, rest] = whatToDo(advice)
+    % The sentence that says what to do, for the top of the page, and the rest.
+    % It is the first one; when that is a warning, the one with the runs to make
+    % comes after it. A sentence ends at a point and a space: a number has no
+    % space there.
+    sentences = split(advice, ". ").';
+    sentences(1:end-1) = sentences(1:end-1) + ".";
+    taken = 1;
+    if ~startsWith(sentences(1), "Make ")
+        taken = [1, find(startsWith(sentences, ["Make ", "Then make "]), 1)];
+    end
+    headline = strjoin(sentences(taken), " ");
+    sentences(taken) = [];
+    rest = strjoin(sentences, " ");
+end
+
+function text = windowWords(text)
+    % The advice of patworks.doe.suggestRuns for somebody who sees buttons.
+    text = replace(text, ["set WorthwhileGain:", ", and compare them with confirmRuns", ...
+        " If you want more runs before that, set IgnoreAdvice=true.", ...
+        "fitResponseSurface, findBestSetting, confirmRuns.", ": addRuns takes a table"], ...
+        ["fill in ""A gain worth a run"":", " (button Confirm the best setting)", "", ...
+        "the pages Goals, Model and Confirm.", ": patworks.doe.addRuns in a script takes a table"]);
+end
+
+function word = kindWord(kind)
+    % The column Kind of suggestRuns in the table.
+    switch kind
+        case "start"
+            word = "first run";
+        case "spread"
+            word = "fill gap";
+        otherwise
+            word = kind;                    % refine, explore, repeat
+    end
+end
+
+function text = upper1(text)
+    % The first letter as a capital.
+    text = upper(extractBefore(text, 2)) + extractAfter(text, 1);
+end
+
+function text = shortNumber2(value)
+    % An error in two digits: "0.24", "4".
+    text = string(sprintf('%.2g', value));
+end
+
+function text = unitAfter(unit)
+    text = "";
+    if unit ~= ""
+        text = " " + unit;
+    end
+end
+
+function shares = sharesOf(schema, setting, others)
+    % The proportions of the parts OTHERS of a mixture; equal when all are 0.
+    amounts = zeros(1, numel(others));
+    for k = 1:numel(others)
+        amounts(k) = setting.(schema.Names(others(k)));
+    end
+    shares = ones(1, numel(others))/numel(others);
+    if sum(amounts) > 1e-9
+        shares = amounts/sum(amounts);
+    end
+end
+
+function others = otherParts(schema, f)
+    % The other parts of the mixture of factor F.
+    others = find(schema.Types == "mixture" & schema.MixtureGroups == schema.MixtureGroups(f));
+    others = others(others ~= f);
+end
+
+function [settings, x, isInside] = alongFactor(schema, setting, f)
+    % Settings along factor F (X: its values, or 1, 2, ... for labels), the
+    % other factors as in SETTING. The other parts of a mixture keep their
+    % proportions; ISINSIDE is false where one of them leaves its bounds.
+    name = schema.Names(f);
+    if schema.Types(f) == "categorical"
+        values = reshape(schema.Levels{f}, [], 1);
+        x = (1:numel(values)).';
+    else
+        x = linspace(schema.Bounds(f, 1), schema.Bounds(f, 2), 61).';
+        values = x;
+    end
+    settings = setting(ones(numel(x), 1), :);
+    settings.(name) = values;
+    isInside = true(numel(x), 1);
+    if schema.Types(f) ~= "mixture"
+        return
+    end
+    others = otherParts(schema, f);
+    shares = sharesOf(schema, setting, others);
+    for k = 1:numel(others)
+        amounts = (1 - x)*shares(k);
+        bounds = schema.Bounds(others(k), :);
+        isInside = isInside & amounts >= bounds(1) - 1e-9 & amounts <= bounds(2) + 1e-9;
+        settings.(schema.Names(others(k))) = min(max(amounts, bounds(1)), bounds(2));
+    end
+end
+
+function setting = withValue(schema, setting, f, typed)
+    % SETTING with what was typed for factor F. The other parts of a mixture
+    % take the rest in their proportions.
+    name = schema.Names(f);
+    if schema.Types(f) == "categorical"
+        setting.(name) = string(typed);
+        return
+    end
+    value = typedNumber(typed, NaN);
+    if isnan(value)
+        error('patworks:app:OptionValue', 'Type a value for %s.', name);
+    end
+    setting.(name) = value;
+    if schema.Types(f) == "mixture"
+        others = otherParts(schema, f);
+        shares = sharesOf(schema, setting, others);
+        for k = 1:numel(others)
+            setting.(schema.Names(others(k))) = (1 - value)*shares(k);
+        end
+    end
+end
+
+function at = placeOn(schema, settings, f)
+    % Where SETTINGS lie on the axis of factor F (a row).
+    values = settings.(schema.Names(f));
+    if schema.Types(f) == "categorical"
+        [~, values] = ismember(string(values), schema.Levels{f});
+    end
+    at = reshape(double(values), 1, []);
+end
+
+function best = bestRows(bestSoFar, rows)
+    % The row of the best run after each run (0 before there is one). A new
+    % best run always changes the best value.
+    best = zeros(numel(rows), 1);
+    for k = 1:numel(rows)
+        if k > 1
+            best(k) = best(k - 1);
+        end
+        if ~isnan(bestSoFar(k)) && (k == 1 || ~isequaln(bestSoFar(k), bestSoFar(k - 1)))
+            best(k) = rows(k);
+        end
+    end
+end
+
+function [x, y] = expectedBars(plan, order, name)
+    % The 95 % range that was expected for a run before it was made, from the
+    % history of the plan, as one line with gaps over the places of ORDER.
+    [x, y] = deal(zeros(1, 0));
+    if ~isfield(plan, 'History')
+        return
+    end
+    for entry = reshape(plan.History, 1, [])
+        if isempty(entry.Predicted) || ~isstruct(entry.Question)
+            continue
+        end
+        k = find(entry.Question.ResponseNames == name, 1);
+        if isempty(k)
+            continue
+        end
+        reach = sqrt(2)*erfinv(0.95)*sqrt(diag(entry.Covariance(:, :, k)));
+        for j = 1:numel(entry.RunIDs)
+            place = find(plan.RunIDs(order) == entry.RunIDs(j), 1);
+            if ~isempty(place)
+                x = [x, place, place, NaN]; %#ok<AGROW> a few runs
+                y = [y, entry.Predicted(j, k) + reach(j)*[-1 1], NaN]; %#ok<AGROW>
+            end
+        end
+    end
+end
+
+function widths = nextWidths(headers, schema)
+    % Column widths of the table of suggested runs in pixels: the bold header
+    % (12 px) or the longest text (11 px). The last column takes the rest of a
+    % window of 1024 px, or a fixed width when the table scrolls sideways.
+    content = zeros(1, numel(headers));
+    content(1) = 10;                                      % RUN-000018
+    for f = 1:numel(schema.Names)
+        content(f + 1) = 6;
+        if schema.Types(f) == "categorical"
+            content(f + 1) = max(strlength(schema.Levels{f})) + 3;     % and its arrow
+        end
+    end
+    content(numel(schema.Names) + 2) = 12;                % 87.53 to 91.13
+    content(end - 1) = 10.5;                              % withdrawn and its arrow
+    widths = cell(1, numel(headers));
+    for k = 1:numel(headers)
+        widths{k} = ceil(max(boldPixels(headers(k)) + 14, 6*content(k) + 12));
+    end
+    widths{1} = 84;
+    if sum([widths{1:end-1}]) + 46 <= 634
+        widths{end} = '1x';
+    else
+        widths{end} = 66;
+    end
+end
+
+function pixels = boldPixels(text)
+    % A generous width of TEXT in 12 px Helvetica Bold (Arial Bold).
+    letters = char(text);
+    each = repmat(7.4, 1, numel(letters));
+    each(ismember(letters, 'aceksvxyz0123456789')) = 6.8;
+    each(letters == 'r') = 4.8;
+    each(ismember(letters, 'iIjlft()[].,:;''|/ -')) = 4;
+    each(ismember(letters, 'mwMW%')) = 10.8;
+    each(ismember(letters, 'ABCDEGHKNOPQRSTUVXYZ')) = 8.8;
+    pixels = sum(each);
+end
+
+function g = curveGraphics(ax)
+    % One response along one factor: bottom to top.
+    T = patworks.app.internal.AppTheme;
+    S = patworks.plotting.Style;
+    grey = patworks.plotting.internal.colorRgb(S.ReferenceColor);
+    coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+    tint = 0.22*T.Accent + 0.78;                          % opaque: no seams between its pieces
+    quiet = {'HitTest', 'off', 'PickableParts', 'none'};
+    g = struct();
+    g.Band = patch(ax, 'Faces', [1 2 3 4], 'Vertices', NaN(4, 2), 'FaceColor', tint, 'EdgeColor', tint, ...
+        'Tag', 'CurveBand', quiet{:});
+    g.Range = line(ax, NaN, NaN, 'Color', T.Accent, 'LineWidth', 1.4, 'Tag', 'CurveRange', quiet{:});
+    g.Limit = line(ax, NaN, NaN, 'Color', coral, 'LineWidth', 1.6, 'Tag', 'CurveLimit', quiet{:});
+    g.BestLine = xline(ax, 0, '-', 'Color', grey, 'HandleVisibility', 'off', 'Tag', 'CurveBestLine', quiet{:});
+    g.Mean = line(ax, NaN, NaN, 'Color', T.Accent, 'LineWidth', 2, 'MarkerSize', T.points(6), ...
+        'MarkerFaceColor', T.Accent, 'Tag', 'CurveMean', quiet{:});
+    g.Runs = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 's', 'MarkerSize', T.points(6), 'Color', T.Text, ...
+        'MarkerFaceColor', [1 1 1], 'LineWidth', 1, 'Tag', 'CurveRuns', quiet{:});
+    g.Selected = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 's', 'MarkerSize', T.points(7), 'Color', T.Text, ...
+        'MarkerFaceColor', T.Text, 'Tag', 'CurveSelected', quiet{:});
+    g.Best = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', T.points(10), ...
+        'Color', T.Selection, 'LineWidth', 1.8, 'Tag', 'CurveBest', quiet{:});
+    g.Prompt = promptText(ax, "CurvePrompt");
+end
+
+function g = progressGraphics(ax)
+    % Results in the order made: bottom to top.
+    T = patworks.app.internal.AppTheme;
+    S = patworks.plotting.Style;
+    grey = patworks.plotting.internal.colorRgb(S.ReferenceColor);
+    coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+    quiet = {'HitTest', 'off', 'PickableParts', 'none'};
+    g = struct();
+    g.Rounds = line(ax, NaN, NaN, 'Color', grey, 'LineStyle', '--', 'LineWidth', 0.8, 'Tag', 'ProgressRounds', ...
+        quiet{:});
+    g.Limit = line(ax, NaN, NaN, 'Color', coral, 'LineWidth', 1.6, 'Tag', 'ProgressLimit', quiet{:});
+    g.Expected = line(ax, NaN, NaN, 'Color', [0.55 0.57 0.61], 'LineWidth', 3, 'Tag', 'ProgressExpected', quiet{:});
+    g.Best = line(ax, NaN, NaN, 'Color', T.Accent, 'LineWidth', 1.8, 'Tag', 'ProgressBest', quiet{:});
+    g.Missed = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', T.points(6), ...
+        'Color', T.Accent, 'MarkerFaceColor', [1 1 1], 'LineWidth', 1.2, 'Tag', 'ProgressMissed', quiet{:});
+    g.Met = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', T.points(6), ...
+        'Color', T.Accent, 'MarkerFaceColor', T.Accent, 'Tag', 'ProgressMet', quiet{:});
+    g.Prompt = promptText(ax, "ProgressPrompt");
+    g.Legend = [];
+end
+
+function label = lastBlock(plan)
+    % The block of the run that was made last: a number or text.
+    label = plan.Blocks(plan.RunOrder(end));
+    if isnumeric(label) || islogical(label)
+        label = double(label);
+    else
+        label = string(label);
+    end
+end
+
+function tf = sameSettings(schema, a, b)
+    % The same settings, up to what is lost in a file.
+    tf = height(a) == height(b);
+    for f = 1:numel(schema.Names)*tf
+        name = schema.Names(f);
+        if schema.Types(f) == "categorical"
+            tf = tf && all(string(a.(name)) == string(b.(name)));
+        else
+            tf = tf && all(abs(a.(name) - b.(name)) <= 1e-6*diff(schema.Bounds(f, :)));
+        end
+    end
+end
+
+function text = outsideText(D)
+    ids = D.RunIDs(D.Outside).';
+    verb = " was made outside the range of a factor and is";
+    if numel(ids) > 1
+        verb = " were made outside the range of a factor and are";
+    end
+    text = strjoin(ids, ", ") + verb + " left out of these models.";
 end
 
 % ---- settings and slices -------------------------------------------------
@@ -4986,7 +7732,7 @@ end
 % ---- words ------------------------------------------------------------------
 
 function title = pageTitle(name)
-    titles = struct('goals', "Goals", 'model', "Model", 'confirm', "Confirm");
+    titles = struct('goals', "Goals", 'model', "Model", 'confirm', "Confirm", 'next', "Next runs");
     title = titles.(name);
 end
 
@@ -5255,9 +8001,14 @@ function text = modelCode(spec)
     end
 end
 
-function key = fitKey(r, spec, grouped)
-    % The key of a fit in Fits: response, terms, and groups accounted for.
-    key = char(r + "|" + specKey(spec) + "|" + grouped);
+function key = fitKey(r, spec, grouped, rounds)
+    % The key of a fit in Fits: response, terms, groups accounted for, and the
+    % added runs (roundsKey) when there are some.
+    key = r + "|" + specKey(spec) + "|" + grouped;
+    if rounds ~= ""
+        key = key + "|" + rounds;
+    end
+    key = char(key);
 end
 
 function key = specKey(spec)
@@ -5274,6 +8025,10 @@ function key = modelsKey(state)
         parts(r) = specKey(state.Models{r});
     end
     key = strjoin([parts, string(state.Grouped)], "|");
+    rounds = roundsKey(state);
+    if rounds ~= ""                    % else as in 1.3.0: its saved searches are found
+        key = key + "|" + rounds;
+    end
 end
 
 function key = numberKey(values)
@@ -5358,6 +8113,55 @@ function text = tableCode(setting)
     text = "table(" + strjoin(parts, ", ") + ", VariableNames=" + stringCode(names) + ")";
 end
 
+function text = columnsCode(data)
+    % table([60; 62], ["A"; "B"], VariableNames=["Temperature" "Lot"])
+    names = string(data.Properties.VariableNames);
+    parts = strings(1, numel(names));
+    for k = 1:numel(names)
+        column = data.(names(k));
+        if isnumeric(column)
+            parts(k) = numericCode(double(column));
+        else
+            cells = quoted(string(column));
+            parts(k) = strjoin(cells, "; ");
+            if numel(cells) > 1
+                parts(k) = "[" + parts(k) + "]";
+            end
+        end
+    end
+    text = "table(" + strjoin(parts, ", ") + ", ..." + newline + "    VariableNames=" + stringCode(names) + ")";
+end
+
+function text = plainCode(value)
+    % A value of a round as MATLAB text: numbers with any number of
+    % dimensions, text, true and false, and a struct of these.
+    if isstruct(value) && isscalar(value)
+        names = string(fieldnames(value)).';
+        parts = strings(1, numel(names));
+        for k = 1:numel(names)
+            parts(k) = "'" + names(k) + "', " + plainCode(value.(names(k)));
+        end
+        text = "struct(" + strjoin(parts, ", ") + ")";
+    elseif isnumeric(value) && ~ismatrix(value)
+        text = "reshape(" + numericCode(reshape(double(value), 1, [])) + ", " + numericCode(size(value)) + ")";
+    elseif isstring(value) && isempty(value)
+        text = "strings(" + size(value, 1) + ", " + size(value, 2) + ")";
+    else
+        [text, known] = literalCode(value);
+        if ~known
+            text = "[]";
+        end
+    end
+end
+
+function names = asTable(names, results, columns)
+    % From here the script takes the responses from the table RESULTS.
+    names.Results = results;
+    names.Forms = repmat("table", 1, numel(columns));
+    names.Columns = columns;
+    names.Wrap = false(1, numel(columns));
+end
+
 function text = fieldCode(name)
     % A table column after the dot: Yield, or ("Dry matter").
     text = name;
@@ -5376,6 +8180,18 @@ function [text, held] = handleParts(handle)
     info = functions(handle);
     if isfield(info, 'workspace') && ~isempty(info.workspace) && isstruct(info.workspace{1})
         held = info.workspace{1};
+    end
+end
+
+function [parts, isKnown] = conditionParts(constraint)
+    % The text of a condition and the values it holds, {} without one. ISKNOWN
+    % is false when a value cannot be compared with that of another session.
+    parts = {};
+    isKnown = true;
+    if ~isempty(constraint)
+        [text, held] = handleParts(constraint);
+        isKnown = all(cellfun(@isPlain, struct2cell(held)));
+        parts = {text, orderfields(held)};
     end
 end
 

@@ -422,6 +422,126 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(app.Check, words));
         end
 
+        function opensRunsThatWereGiven(testCase)
+            % A plan that began with runs of your own has no family.
+            [factors, runs] = eightRuns();
+            plan = patworks.doe.addRuns(factors, runs, Randomize=false);
+            plan = patworks.doe.addRuns(plan, table([55; 60; 65], [6; 6.5; 7], [30; 35; 40], ...
+                VariableNames=factors.Names));
+            app = testCase.launch(plan, VariableName="earlier");
+            testCase.verifyEqual(app.Plan, plan);
+            testCase.verifyEqual(reasonOf(app), "This is the plan you opened. These runs were not planned by a " + ...
+                "family. Start a new plan for that (Use suggestion).");
+            menu = control(app, 'Family');
+            testCase.verifyEqual(string(menu.Items), "Given runs");
+            testCase.verifyEqual(string(menu.Value), "given");
+            testCase.verifyEqual(control(app, 'NumRuns').Value, 11);
+            for tag = ["Family" "Model" "NumRuns" "CenterPoints" "Replicates" "NumBlocks" "Seed" "NumStarts" "Search"]
+                testCase.verifyEqual(string(control(app, tag).Enable), "off", tag);
+            end
+            before = stateOf(app);
+            testCase.verifyError(@() app.setDesign(NumRuns=12), 'patworks:app:Design');
+            testCase.verifyError(@() app.searchPlan(), 'patworks:app:Design');
+            testCase.verifyError(@() app.setFactor("pH", Bounds=[5 9]), 'patworks:app:Design');
+            key(app, 'rightarrow');
+            testCase.verifyTrue(isequaln(stateOf(app), before));
+            sheet = control(app, 'RunSheet');
+            column = strcmp(sheet.ColumnName, 'Round');
+            testCase.verifyEqual(string(sheet.Data(:, column)), [repmat("1", 8, 1); "2"; "2"; "2"]);
+            testCase.verifyCode(app, plan);
+
+            app.useSuggestion();
+            testCase.verifySubstring(app.Status, "without its 11 runs");
+            testCase.verifyPlan(app, "i-optimal", "quadratic", 17);
+            testCase.verifyTrue(any(string(menu.Items) == "I-optimal (suggested)"));
+            testCase.verifyEqual(string(menu.Value), "i-optimal");
+            testCase.verifyEqual(string(menu.Enable), "on");
+            testCase.verifyCode(app, plan);
+            app.undo();
+            testCase.verifyEqual(string(menu.Value), "given");
+            testCase.verifyEqual(app.Plan, plan);
+
+            % Fewer runs than the model has terms: the numbers say so.
+            few = testCase.launch(patworks.doe.addRuns(factors, runs(1:2, :)));
+            testCase.verifySubstring(few.Check, "The plan cannot tell apart some of the model terms.");
+            testCase.verifyTrue(isnan(few.result().Precision.AverageError));
+        end
+
+        function readsTheSheetsOfRounds(testCase)
+            [factors, ~] = eightRuns();
+            plan = patworks.doe.design(factors, Family="full-factorial", CenterPoints=2, Model="linear", Seed=4);
+            plan = patworks.doe.addRuns(plan, table([55; 60; 65], [6; 6.5; 7], [30; 35; 40], ...
+                VariableNames=factors.Names));
+            app = testCase.launch(plan, VariableName="earlier");
+            testCase.verifyEqual(reasonOf(app), "This is the plan you opened. A new plan will not keep: its 3 added runs.");
+            testCase.verifyEqual(control(app, 'NumBlocks').Value, 1, 'A round is no block of the family.');
+
+            % The sheet of every round, one after the other.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = @(k) string(fullfile(folder, "round" + k + ".csv"));
+            first = patworks.doe.planRunSheet(plan, Rounds=1);
+            first.Yield = 70 + (1:10).';
+            writetable(first, file(1));
+            second = patworks.doe.planRunSheet(plan, Rounds=2);
+            second.Yield = [81; 82; 83];
+            failed = second.RunID(2);
+            changed = second.RunID(1);
+            second.State(2) = "failed";
+            second.Temperature(1) = second.Temperature(1) + 1;
+            writetable(second, file(2));
+            app.readResults(file(1));
+            testCase.verifyEqual(nnz(~isnan(app.Results.Yield)), 10);
+            testCase.verifyCode(app, plan);
+            app.readResults(file(2));
+            [expected, ~, known] = patworks.doe.joinResults(plan, [file(1) file(2)]);
+            testCase.verifyEqual(app.Results, expected);
+            testCase.verifyEqual(app.Plan, known);
+            row = plan.RunIDs == changed;
+            testCase.verifyEqual(app.Plan.MadeRuns.Temperature(row), plan.PhysicalRuns.Temperature(row) + 1);
+            testCase.verifySubstring(stateOf(app).Responses.Note, "the analysis takes those of the file");
+            app.showPage("results");
+            sheet = control(app, 'RunSheet');
+            states = string(sheet.Data(:, strcmp(sheet.ColumnName, 'State')));
+            testCase.verifyEqual(states(string(sheet.Data(:, 2)) == failed), "failed");
+            testCase.verifyEqual(nnz(states ~= ""), 1);
+            testCase.verifyCode(app, plan);
+
+            % The other window fits the settings that were used.
+            surface = app.analyse();
+            testCase.addTeardown(@() closeApp(surface));
+            use = known.RunStates == "made";
+            direct = patworks.doe.fitResponseSurface(factors, known.MadeRuns(use, :), expected.Yield(use), ...
+                Blocks=known.Blocks(use));
+            testCase.verifyEqual(surface.result().Models{1}.Coefficients, direct.Coefficients, RelTol=1e-10);
+
+            % A result that is typed brings the run back; without results the
+            % runs wait for them again.
+            app.setResult(failed, "Yield", 82.5);
+            testCase.verifyEqual(app.Plan.RunStates, repmat("made", 13, 1));
+            testCase.verifyCode(app, plan);
+            app.clearResults();
+            testCase.verifyEqual(app.Plan.RunStates, strings(13, 1));
+            testCase.verifyCode(app, plan);
+            app.undo();
+            app.undo();
+            testCase.verifyEqual(app.Plan, known);
+
+            % A column State in the sheet of a plan without rounds.
+            single = patworks.doe.design(factors, Family="full-factorial", Model="linear", Seed=4);
+            sheet = patworks.doe.planRunSheet(single);
+            sheet.State = ["" "withdrawn" "" "" "" "" "" ""].';
+            sheet.Yield = (71:78).';
+            app = testCase.launch(single, Results=sheet, VariableName="earlier");
+            testCase.verifyEqual(app.result().Results.Properties.VariableNames, {'RunID', 'Yield'});
+            testCase.verifyEqual(app.Plan.RunStates(single.RunIDs == sheet.RunID(2)), "withdrawn");
+            testCase.verifyCode(app, single);
+            testCase.verifyError(@() app.setResponses("State"), 'patworks:app:Response');
+            sheet = removevars(sheet, "State");
+            sheet.Temperature(1) = 55;
+            app = testCase.launch(single, Results=sheet);
+            testCase.verifyEqual(app.Plan, single, 'As before: only the planned settings are known.');
+        end
+
         function searchThatDidNotSettle(testCase)
             % Search.Converged has one value per start; the one that gave the plan counts.
             plan = patworks.doe.design(exampleFactors(), Family="i-optimal", Model="quadratic", ...
@@ -1032,6 +1152,13 @@ end
 function factors = exampleFactors()
     factors = patworks.doe.FactorSchema(["Temperature" "pH" "Time"], ...
         Bounds=[40 80; 5 8; 10 60], Units=["degC" "" "min"]);
+end
+
+function [factors, runs] = eightRuns()
+    % Three factors, and runs that nobody planned.
+    factors = exampleFactors();
+    runs = table([42; 48; 55; 61; 66; 70; 75; 79], [5.2; 7.7; 6.1; 5.5; 7.2; 6.6; 7.9; 5.9], ...
+        [12; 50; 33; 58; 20; 41; 28; 15], VariableNames=["Temperature" "pH" "Time"]);
 end
 
 function factors = mixtureFactors()

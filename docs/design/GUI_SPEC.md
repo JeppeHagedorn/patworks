@@ -38,8 +38,31 @@ Model**, with the CV-scheme viewer usable from any step that validates.
 | `patworks.app.Diagnostics` | Scores, loadings, T²/Q, influence; select and flag samples | fitted model + data | selection (table of rows and reasons) | 3 (successor of the PCA/PLS inspectors' window set) |
 | `patworks.app.Validation` | Statistics per cohort (calibration fit, CV, test, validation), predicted vs reference, paired comparison with a baseline, method performance of a PATworks model (`validation.methodPerformanceApp` stays for study tables from any method), reports on request; fits nothing | fitted model + data with roles (+ CV, baseline, study columns) | statistics table, predictions, comparison, assessment, reports written | 3 |
 | `patworks.app.Experiment` | Plan an experiment: factors, goal, runs, what the plan can show; enter results | a `FactorSchema` or a plan (+ results) | plan, run sheet and results | 1.3 |
-| `patworks.app.ResponseSurface` | Models of the results, response surface, best setting and its check with new runs | plan + results | models, goals, setting, prediction and check | 1.3 |
+| `patworks.app.ResponseSurface` | Models of the results, response surface, best setting and its check with new runs; which runs to make next and when to stop (1.4) | plan + results | models, goals, setting, prediction and check, suggested runs, extended plan and results | 1.3, 1.4 |
 | `patworks.app.Workbench` | Wrapper: state, workflow navigation, launch windows, export the whole script | anything above | a `WorkflowState` value and a script | 3 |
+
+### Response surface: page Next runs (1.4)
+
+- **One sentence on top** says what to do now, over the whole life of the
+  experiment. The words of an answer are those of `patworks.doe.suggestRuns`; the
+  window only replaces the names of its options by those of the controls.
+- **Nothing is computed before the user asks**: not when the window or the page
+  opens, and not after runs were added. Only **Suggest runs** takes long; it can be
+  stopped, and all other changes wait for it.
+- **Two plots and a table.** One small curve per factor through the recommended
+  setting with the range of a new run, all on one scale; the progress of the best
+  result, which needs no model; the suggested runs, whose results and states are
+  typed into the table. There is no second map: a map shows two factors and most
+  suggested runs lie on another slice, while the curves show all runs in all
+  factors.
+- **Suggested runs keep their run IDs**, so a saved sheet stays valid. No other
+  round can be added before they are added or dropped.
+- **Decisions are in the state** (goals asked for, settings, results, the gain
+  worth a run) and can be undone. The answer itself is kept beside the state and
+  belongs to a saved session, because it takes long to compute.
+- **The condition on the settings says what can be suggested, not what was made.**
+  It is part of the question, so an answer from a session with another condition is
+  out of date. Runs that were made are added whatever the condition is now.
 
 ### Data window details
 

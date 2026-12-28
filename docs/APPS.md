@@ -148,7 +148,7 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples | the sample table and limits, the CV, importance and Shapley results, the flags and a `patworks.Curation` proposal (never applied) |
 | `patworks.app.Predict` | Apply a fitted regression model to new data: axis check, T² and Q against the calibration limits, outside the calibration range, EWMA or CUSUM on the residuals; predictions over order or time, T² vs Q, RMSEP with references | the predictions with a reason per flag, the flags, the limits and the statistics |
 | `patworks.app.Experiment` | Plan an experiment: suggested type of plan and number of runs, where the runs are, how precisely the plan predicts, which effects it can detect, run sheet with the results | the plan, run sheet, suggestion, precision and power, the held plan and the results |
-| `patworks.app.ResponseSurface` | Analyse the results of an experiment: goals and limits, map of where they are met, best setting, terms and residuals, confirmation runs | one fitted model per response with its analysis, the setting with its prediction and range, the confirmation |
+| `patworks.app.ResponseSurface` | Analyse the results of an experiment: goals and limits, map of where they are met, best setting, terms and residuals, confirmation runs, which runs to make next and when to stop | one fitted model per response with its analysis, the setting with its prediction and range, the confirmation, the suggested runs |
 | `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state (Compare sets the recipe and model stages at once; Predict new data applies the model), keep what it hands back, show a Summary with the key figures, stale stages and the assembled script | the `patworks.app.WorkflowState` |
 
 RPD is the sample SD of the reference values divided by the RMSE of the
@@ -415,10 +415,10 @@ that opens this guide.
 | Delete | Remove the selected item |
 | Ctrl+C or Cmd+C | Copy as code |
 | F1 | Show or hide the help (its × button closes it) |
-| Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
-| 1, 2, 3 | Experiment: the pages Factors, Plan and Results. Response surface: Goals, Model and Confirm |
-| ← → | Experiment: one run fewer or more (optimal and Latin hypercube plans) |
-| R, T | Experiment: search the plan; show the next two factors in the first plot |
+| Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess, the search in Experiment, **Suggest runs** in Response surface). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
+| 1, 2, 3, 4 | Experiment: the pages Factors, Plan and Results. Response surface: Goals, Model, Confirm and Next runs |
+| ← → | Experiment: one run fewer or more (optimal and Latin hypercube plans). Response surface, page Next runs: the previous or next suggested run |
+| R, T | Experiment: search the plan; show the next two factors in the first plot. Response surface, page Next runs: R suggests runs |
 | V | VariableSelection: compare the runs by CV error or by their selection (heat map) |
 | H | Validation: hold this model as the baseline of Compare. Experiment: hold this plan to compare with |
 | F | Predict: mark the next flagged sample |
@@ -1129,11 +1129,21 @@ has a control for. **It does not keep** what the window has no control for:
 - a fixed order of runs (`Randomize=false`)
 - special forms of a family: the inscribed composite, the fold-over, the maximin
   hypercube, another number of fake factors, your own choice of blends
+- runs that were added later (`patworks.doe.addRuns`)
 
 The page Plan names what applies to your plan before you change anything, and
 Ctrl+Z brings the opened plan back. A constraint function of your script stays
 in force until you type a limit. It cannot be saved: to use `Restore=` later,
 open the window with the same plan.
+
+A plan with rounds opens with all its runs, and the run sheet has a column
+`Round`. Read the sheets of the rounds one after the other: the results that are
+there stay. The column `State` of a sheet says which runs failed, were withdrawn
+or skipped; their results are not used, and `result(app).Plan` keeps the states
+and the settings that were really used. A plan that began with runs of your own
+(`patworks.doe.addRuns(factors, runs)`) has no family. The page Plan then shows
+*Given runs*, and its settings are off, because no single one of them can change.
+**Use suggestion** starts a new plan with the same factors.
 
 `result(app)` holds `Factors`, `Plan`, `RunSheet`, `Suggestion`, `Precision`,
 `Power`, `Assumed`, `Held`, `Results`, `ResponseUnits` and `Restore`. **Use
@@ -1198,7 +1208,10 @@ First use:
 5. **Confirm** (key 3). Press **Plan these runs**, make a few new runs at the
    setting and type or read their results. The verdict compares their mean with
    the range that the model gives for a mean of that many runs, and with your
-   limits.
+   limits. **Add these runs to the data** then makes them part of the experiment
+   (see [Added runs](#added-runs)).
+6. **Next runs** (key 4). Not sure yet? Ask which runs to make next, or whether it
+   is time to stop (see [Next runs](#next-runs)).
 
 What it does not promise:
 
@@ -1210,17 +1223,19 @@ What it does not promise:
   that keep them all. It needs a limit, a map of two factors, runs to spare and
   runs that were not made in groups.
 - *Confirmed* means that the new runs do not contradict the model at this
-  setting. It says nothing about other settings. The window does not refit the
-  models with the new runs.
+  setting. It says nothing about other settings. Runs that you add to the data
+  cannot confirm the models any more, because the models are then fitted with
+  them.
 - To try a setting of your own, click or tap the map and press **Use my setting**. The
   goals do not change, and **Show best** goes back.
 
 `result(app)` holds `Models`, `ResponseNames`, `Analysis`, `Goals`, `Best` (`[]`
 without goals), `Region`, `Chance`, `Setting`, `SettingPrediction`,
-`Confirmation` and `Restore`. **Use model** hands it back. **Copy as code**
-writes a script that starts from your variables and makes `models`, `analysis`,
+`Confirmation`, `Next` (the suggested runs, `[]` without), `Restore` and, once
+runs were added, `Plan` and `Results` with all runs. **Use model** hands it back.
+**Copy as code** writes a script that starts from your variables and makes `models`, `analysis`,
 `limits`, `region`, `best`, `setting`, the prediction with its range and, when
-the window has them, `chance` and `confirmation`.
+the window has them, `chance`, `confirmation` and `next`.
 
 ```matlab
 app = patworks.app.ResponseSurface(Visible="off");   % the simulated example
@@ -1237,6 +1252,129 @@ r = commit(app);                       % Use model
 r.Confirmation
 close(app)
 ```
+
+#### Next runs
+
+The page Next runs is for experiments that go on in small rounds: a few runs,
+their results, and the question what to do now. The bold sentence on top always
+answers it. The page asks `patworks.doe.suggestRuns`, with the goals and limits of
+the page Goals.
+
+1. **Suggest runs** (R). Choose how many runs a round has (3 at first) and press
+   the button. This takes from a few seconds to a minute; **Stop** or Esc ends it,
+   and nothing is changed then. Nothing is computed before you press the button,
+   also not when you open the page or add runs.
+2. **Read the answer.** The table lists the runs to make with the 95 % range that
+   is expected for the response shown. Select a run to read why it was chosen.
+   In a round of three or more with one goal and no limits, the last run fills
+   the largest gap between all runs (*fill gap*), in case there is a second peak.
+   It often looks poor. Make it all the same: it makes a wrong advice to stop
+   rarer. If your laboratory needs another setting, type it into the table.
+3. **Make the runs.** Type their results into the table, or press **Save sheet...**
+   and later **Read results...**. In the column State choose *failed* when nothing
+   usable came out, *withdrawn* when a result is doubtful and *skipped* when the
+   run will not be made. If the sheet names another setting, that one counts.
+4. **Add to the data.** All pages then use the new runs. Untick **This round is
+   another day** when they were made together with the last runs. A run without a
+   result stays in the plan as waiting. Its result can come in later with **Read
+   results...**; while no other runs are suggested, **Save sheet...** writes a
+   sheet of the waiting runs.
+5. **Ask again**, until the answer is that stopping is reasonable, or until you
+   have made all the runs that you can afford. **Confirm the best setting** then
+   takes the recommended setting to the page Confirm.
+
+**A gain worth a run** is the smallest improvement that is worth more runs to you.
+There is advice to stop only when you type it, and then only when two rounds in a
+row leave little chance of such a gain. The grey number in the empty field is the
+scatter of one run: with a smaller gain the advice hardly ever comes. With several
+goals, for a target and in some other cases there is no advice to stop, because
+none has been tested; the text says so. The advice is a judgement of the model. A
+narrow second peak that no run came near can be missed.
+
+The curves on the left show one factor each, the others at the best setting found
+here, all with the same scale. The band is the range of one new run. The curves of
+a mixture change one part and keep the proportions of the others. **Progress of
+the best result** shows the results in the order made. Filled circles keep every
+limit, open ones miss a limit or have no result for it; the line is the best run so
+far by all goals; the grey bars are the ranges that were expected before the runs
+were made.
+
+Good to know:
+
+- The page uses a smooth model of its own (`patworks.doe.GaussianProcessModel`).
+  Its best setting can differ from that of the page Goals. Under the title of the
+  curves stands how well it predicts runs that were left out, beside the quadratic
+  model. When the quadratic model does better, the advice says that the pages
+  Goals, Model and Confirm serve as well.
+- Confirmation runs planned with **Confirm the best setting** are compared with
+  this smooth model, and the verdict says so.
+- When you change a goal, the suggested runs stay, because you may be making them
+  already. The sentence on top turns amber and says that something has changed since
+  they were suggested. The same happens when a late result comes in, and when you
+  open a saved window with another condition (`ConstraintFcn`). In the last two
+  cases the copied script writes the runs out, because `suggestRuns` can give others
+  now.
+- The keys R, ← and → work after a click or tap on a plot. While the number of runs
+  or the table has the focus, the keys belong to it.
+- The page does not start an experiment from nothing. For the first runs use
+  `suggestRuns` in a script, or plan them in Experiment.
+- To go on another day, keep `result(app).Restore`: it holds the suggested runs and
+  what was typed. Experiments with whole plots cannot be continued here.
+
+```matlab
+app = patworks.app.ResponseSurface(Visible="off");   % the simulated example
+setWorthRun(app, 1);                   % A gain worth a run: 1 % of yield
+suggestRuns(app, 1);                   % R; some seconds
+r = result(app);
+r.Next.Advice
+r.Next.Settings
+setNextResults(app, [88.9 1.21]);      % invented results
+addRuns(app);                          % Add to the data
+r = result(app);
+height(r.Results)                      % 18 runs
+close(app)
+```
+
+#### Added runs
+
+**Add these runs to the data** on the page Confirm (`addConfirmation(app)`)
+makes the confirmation runs a new round of the experiment. All pages use them
+from then on, and the counts say *17 + 3 runs*. It is one change that Ctrl+Z
+takes back, and it is kept in `Restore`.
+
+- **The settings used count.** If the filled sheet names another setting than
+  the planned one, the comparison on Confirm stays at the planned setting, but
+  the run enters the data at the setting of the sheet. A run outside the range
+  of a factor is kept in the plan and left out of the models; more than a tenth
+  of the range outside is refused.
+- **Runs without a result are left out**, except those that the sheet marks as
+  `failed`, `withdrawn` or `skipped` in a column `State`.
+- **Another day.** Runs of one day can all lie a little higher or lower than
+  those of another. **Made on another day** is ticked, and the new runs become a
+  block of their own in the plan. Untick it when they were made together with
+  the last runs.
+- **The models do not change how they treat days.** Whether they allow for a
+  shift between blocks is your choice on the page Model, **Account for groups of
+  runs**. The notes there say when added runs were made on another day and the
+  model ignores it.
+- **Confirm is empty afterwards.** New runs are needed to confirm the new model.
+  Reading the old sheet again is noticed, also in a window that you open with
+  the extended plan and its results.
+- **A condition says what can be suggested, not what was made.** Added runs stay
+  when you open the saved window with another `ConstraintFcn`. This condition
+  stands in place of the one in the plan.
+
+`result(app).Plan` is the plan with all runs and `result(app).Results` their
+results; save them with `patworks.doe.exportPlan` and `writetable`. The copied
+script writes the added runs out and makes the same two tables, `allPlan` and
+`allResults`. Runs cannot be added to an experiment with whole plots.
+
+A plan that has rounds already (from `patworks.doe.addRuns`) opens like any
+other plan. The window takes the settings that were really used, where the plan
+knows them, and no result of a run that failed, was withdrawn or skipped. Give
+it the results of `patworks.doe.joinResults` or the filled run sheet. Its rounds
+are blocks of the plan, so the models allow for them from the start where the
+runs are enough for that.
 
 ### From the plan to the answer
 

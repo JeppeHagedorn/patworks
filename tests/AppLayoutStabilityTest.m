@@ -29,15 +29,17 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   caught their outside-legend band in about one run in five. The
     %   Experiment states (a held plan with its own legend entry, a triangle
     %   without axes, the fullest side bar page) and the Response surface
-    %   states (a map and a triangle with a legend below them) are here since
-    %   those windows were added.
+    %   states (a map and a triangle with a legend below them; the page Next
+    %   runs with several small plots in one tile, before anything is
+    %   suggested, which is quick) are here since those windows were added.
 
     properties (TestParameter)
         State = {"model-pls-cv", "model-lssvm-2d", "class-plsda-cv", "class-svmda-2d", ...
             "diagnostics-pls-triage", "diagnostics-simca", ...
             "diagnostics-pls-scores", "diagnostics-pls-qq", "vs-vip-stability", "vs-runs-heatmap", ...
             "explore-sparse-pca", "explore-selection", "validation-prediction", "validation-classifier", ...
-            "experiment-held", "experiment-mixture", "experiment-split-plot", "surface-goals", "surface-ternary"}
+            "experiment-held", "experiment-mixture", "experiment-split-plot", "surface-goals", "surface-ternary", ...
+            "surface-next-ready"}
     end
 
     methods (TestClassSetup)
