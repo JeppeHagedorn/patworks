@@ -115,6 +115,13 @@ have a meaning of their own; rename a column that you use for something else. Se
 - In MATLAB Online and on Linux, legend entries below the plots of
   `patworks.app.ResponseSurface` and `Classification` no longer run into each
   other after entries are added or get longer.
+- The timer of an app window no longer redraws a plot while MATLAB is still making
+  a legend. This gave a warning ("Matrix dimensions must agree") when the spectra
+  were coloured by y in `patworks.app.Preprocessing`. It may also be why MATLAB
+  stopped responding once in our tests on Linux.
+- With more values than `LineBudget`, undoing the only step in
+  `patworks.app.Preprocessing` no longer leaves a timer running until the window
+  is closed.
 
 ## [1.3.0] - 2026-12-27
 

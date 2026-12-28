@@ -1163,7 +1163,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             % only pauses: the timers know an export by its name.
             [X, ~, ~] = exampleSpectra();
             app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
-            testCase.assertFalse(patworks.app.internal.isExporting());
+            testCase.assertFalse(patworks.app.internal.isDrawing());
             waitForLines(app);
             app.addStep("SNV");
             duringExport = saveas(@() app.Views.Processed.Mode);
@@ -1180,6 +1180,67 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 pause(0.05);
             end
             testCase.verifyFalse(other.NavigationPending);
+        end
+
+        function timersWaitForALegend(testCase)
+            % MATLAB also runs timers inside legend, on whichever window it
+            % works: every window waits. legend below only pauses.
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
+            waitForLines(app);
+            app.addStep("SNV");
+            during = legend(@() app.Views.Processed.Mode);
+            testCase.verifyEqual(during, "density", 'Nothing is drawn while a legend is made.');
+            waitForLines(app);
+            testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'The timer tries again after it.');
+        end
+
+        function colouringHoldsTheIdleTimer(testCase)
+            % colorBy draws both plots before refreshView: the idle timer,
+            % due in the middle of it, must not draw them as well.
+            [X, ~, y] = exampleSpectra();
+            app = testCase.launch(X, y, Steps="MeanCenter", LineBudget=100, IdleDelay=0.3);
+            waitForLines(app);
+            app.addStep("SNV");
+            settled = @() nnz(app.Timings.Action == "Settled: every line drawn");
+            before = settled();
+            other = "value";
+            if app.ColorBy == "value"
+                other = "cohort";
+            end
+            % The density view needs another legend: MATLAB deletes this one.
+            calls = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            app.Views.Raw.Axes.Legend.DeleteFcn = @(~, ~) pauseAndRecord(calls);
+            app.colorBy(other);
+            testCase.verifyEqual(settled(), before);
+            testCase.verifyEqual(app.Views.Raw.Mode, "density");
+            testCase.verifyEqual(app.Views.Processed.Mode, "density");
+            testCase.verifyEqual(double(calls.Count), 1, 'The timer was due during colorBy.');
+            waitForLines(app);
+            testCase.verifyEqual(app.Views.Raw.Mode, "lines");
+            testCase.verifyEqual(app.Views.Processed.Mode, "lines");
+        end
+
+        function aPromptLeavesNothingToSettle(testCase)
+            % Undoing the only step hides the lower plot in its density
+            % view: the idle timer must not start again and again for it.
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, LineBudget=100, IdleDelay=0.05);
+            app.addStep("SNV");
+            app.undo();
+            testCase.assertEqual(app.Views.Processed.Mode, "density");
+            waited = tic;
+            while app.Views.Raw.Mode == "density" && toc(waited) < 10
+                pause(0.05);
+            end
+            testCase.assertEqual(app.Views.Raw.Mode, "lines");
+            logged = height(app.Timings);
+            pause(0.6);
+            app.settle();
+            testCase.verifyEqual(height(app.Timings), logged, 'Nothing to settle: no row.');
+            app.addStep("SNV");      % the spectra come back, and settle
+            waitForLines(app);
+            testCase.verifyEqual(app.Views.Processed.Mode, "lines");
         end
 
         function plotsFollowTheWindowSize(testCase)
@@ -1536,6 +1597,17 @@ function value = saveas(read)
     % Stands in for an export: long enough for every timer to fire.
     pause(0.6);
     value = read();
+end
+
+function value = legend(read)
+    % Stands in for MATLAB's legend, which this file does not call.
+    pause(0.6);
+    value = read();
+end
+
+function pauseAndRecord(calls)
+    pause(0.6);
+    calls(double(calls.Count) + 1) = true;
 end
 
 function waitForLines(app)

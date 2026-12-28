@@ -490,10 +490,17 @@ classdef SpectraView < handle
 
         function settle(obj)
             %settle - Replace the density image by every spectrum as a line
-            if obj.isDrawable() && obj.Mode == "density" && obj.Prompt == ""
+            if obj.needsSettle()
                 obj.drawLines();
                 obj.drawMarks();
             end
+        end
+
+        function tf = needsSettle(obj)
+            %needsSettle - Whether settle has lines to draw
+            %   Not while a prompt hides the spectra: the view keeps its
+            %   mode for when they come back.
+            tf = obj.isDrawable() && obj.Mode == "density" && obj.Prompt == "";
         end
 
         function tf = needsLegendFit(obj, maxHeight)

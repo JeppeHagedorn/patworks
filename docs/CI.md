@@ -65,6 +65,7 @@ runs all discovered cases and writes separate artifacts under
 | `tests.xml` | JUnit results and test diagnostics |
 | `coverage.xml` | Cobertura statement/line coverage of the native package |
 | `code-issues.sarif` | Analyzer errors, warnings and informational findings |
+| `running-test.txt` | Only when MATLAB hung or crashed: the test that was running and when it started |
 
 Analysis errors, failed tests, missing/empty test classes, malformed coverage
 and unexpected incomplete tests fail the gate, and so, in the base profile,

@@ -53,6 +53,28 @@ classdef CIShardsTest < matlab.unittest.TestCase
                 testCase.verifyLessThanOrEqual(max(estimate), 0.6 * sum(estimate));
             end
         end
+
+        function theRunningTestIsNamed(testCase)
+            % ciValidate's note for a run that hangs: while a test runs,
+            % the file has its name.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            note = fullfile(folder, 'running-test.txt');
+            seen = fullfile(folder, 'seen.txt');
+            writelines(["function tests = noteTest"
+                "tests = functiontests(localfunctions);"
+                "end"
+                "function testCopiesTheNote(~)"
+                "copyfile('" + note + "', '" + seen + "');"
+                "end"], fullfile(folder, 'noteTest.m'));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(folder));
+            runner = matlab.unittest.TestRunner.withNoPlugins();
+            runner.addPlugin(RunningTestPlugin(note));
+            result = runner.run(matlab.unittest.TestSuite.fromFile(fullfile(folder, 'noteTest.m')));
+            testCase.assertTrue(result.Passed);
+            lines = readlines(seen);
+            testCase.verifyEqual(lines(1), "noteTest/testCopiesTheNote");
+            testCase.verifySubstring(lines(2), "started ");
+        end
     end
 
     methods (Access = private)

@@ -186,7 +186,11 @@ function report = ciValidate(options)
         format = matlab.unittest.plugins.codecoverage.CoberturaFormat(files.Coverage);
         runner.addPlugin(matlab.unittest.plugins.CodeCoveragePlugin.forFolder( ...
             fullfile(root,'+patworks'),IncludingSubfolders=true,Producing=format));
+        % Names the test in which MATLAB hung or crashed; gone after a full run.
+        running = fullfile(destination,'running-test.txt');
+        runner.addPlugin(RunningTestPlugin(running));
         results = runner.run(suite);
+        if isfile(running), delete(running); end
         incomplete = incompleteDetails(results,availability,suite);
         report.Tests = struct('Files',numel(paths),'Discovered',numel(suite), ...
             'ExecutedResults',numel(results),'Passed',nnz([results.Passed]), ...

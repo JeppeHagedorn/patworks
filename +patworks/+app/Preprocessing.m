@@ -571,6 +571,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 error('patworks:app:NoColorValues', ...
                     'There are no y values to colour by: pass Y (and TestY).');
             end
+            busy = obj.beginBusy(); %#ok<NASGU>
             obj.ColorBy = what;
             values = [];
             action = "Coloured by cohort";
@@ -597,6 +598,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 enabled (1,1) logical = true
             end
             obj.requireWindow();
+            busy = obj.beginBusy(); %#ok<NASGU>
             for panel = [obj.Views.Raw, obj.Views.Processed]
                 if isvalid(panel)
                     panel.showAllLines(enabled);

@@ -16,8 +16,11 @@
     passed, 0 failed, 223 skips, 93.4 %. The package job built
     `PATworks_MATLAB_1.4.0.mltbx` and smoke-tested the extracted copy.
   - The release differs from that candidate in the legends below the plots of
-    two windows (added entries ran into each other on Linux), tests, corrected
-    texts and this entry. The base profile, the galleries and the package run
+    two windows (added entries ran into each other on Linux), in the timers of
+    the app windows (they now wait while MATLAB makes a legend), tests,
+    corrected texts and this entry. In one of 40 jobs of the run before the
+    timers were changed, MATLAB stopped responding (Linux, tests of the
+    Preprocessing window); the timers are a possible cause, not a proven one. The base profile, the galleries and the package run
     again on the released commit, with the Parallel Computing, Statistics and
     combined profiles and the seed sweep.
   - Advice to stop was tested in MATLAB on 488 simulated experiments with rounds

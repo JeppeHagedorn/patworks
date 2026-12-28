@@ -69,7 +69,9 @@ classdef (Abstract) AppWindow < handle
     %   puts its plots into one tiled chart layout from plotStack(W, N)
     %   (N stacked tiles whose x axes MATLAB lines up), registers its
     %   spectra views with addView, and ends with showWindow. Its static
-    %   pick calls waitForResult on a new window.
+    %   pick calls waitForResult on a new window. A method that draws
+    %   before it calls transact or refreshView holds beginBusy, so that no
+    %   timer draws in the middle of it.
     %
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
@@ -193,7 +195,7 @@ classdef (Abstract) AppWindow < handle
         IdleTimer = []            % The window's single idle timer
         NavigationTimer = []      % One-shot timer that puts MATLAB's navigation on the plots after the first frame
         IdleGeneration (1,1) double = 0   % Changes on every arm and stop; a callback of an older one does nothing
-        Busy (1,1) double = 0     % Depth of transact/refreshView in progress; no settle while above 0
+        Busy (1,1) double = 0     % Depth of updates in progress (beginBusy); no settle while above 0
         CommittedState = []       % State at opening or at the last commit
         Rejection = strings(1, 0) % Why a listener refused the hand-off in progress (rejectHandOff)
         Picking (1,1) logical = false
@@ -1056,6 +1058,7 @@ classdef (Abstract) AppWindow < handle
                 obj.setStatus("Not applied: " + string(problem.message), "error");
                 if isvalid(obj) && obj.hasWindow()
                     try
+                        busy = obj.beginBusy(); %#ok<NASGU>
                         obj.draw();
                     catch
                         % The message above already says what went wrong.
@@ -1209,6 +1212,18 @@ classdef (Abstract) AppWindow < handle
             if obj.hasWindow()
                 component = obj.Figure.CurrentObject;
             end
+        end
+
+        function done = beginBusy(obj)
+            %beginBusy - Hold the window's timers while a method draws
+            %   DONE = beginBusy(W) marks an update in progress and stops
+            %   the idle timer. DONE (an onCleanup) ends it, and when the
+            %   outermost update ends, arms the idle timer: the last thing
+            %   an update does, even on error. transact and refreshView do
+            %   this; call it in a method that draws before them.
+            obj.Busy = obj.Busy + 1;
+            obj.stopIdle();
+            done = onCleanup(@() obj.endBusy());
         end
     end
 
@@ -1377,7 +1392,7 @@ classdef (Abstract) AppWindow < handle
                 if obj.Busy > 0
                     return   % endBusy does it once the update in progress ends
                 end
-                if patworks.app.internal.isExporting()
+                if patworks.app.internal.isDrawing()
                     obj.deferNavigation(0.2);
                     return
                 end
@@ -1485,7 +1500,7 @@ classdef (Abstract) AppWindow < handle
             end
             for k = 1:numel(obj.Views)
                 needed = needed || (isvalid(obj.Views{k}) && ...
-                    (obj.Views{k}.Mode == "density" || obj.Views{k}.needsLegendFit()));
+                    (obj.Views{k}.needsSettle() || obj.Views{k}.needsLegendFit()));
             end
             if ~needed || isinf(obj.IdleDelay) || ~obj.hasWindow()
                 obj.stopIdle();
@@ -1501,15 +1516,6 @@ classdef (Abstract) AppWindow < handle
             generation = obj.IdleGeneration;
             obj.IdleTimer.TimerFcn = @(~, ~) obj.onIdle(generation);
             start(obj.IdleTimer);
-        end
-
-        function done = beginBusy(obj)
-            % Mark an update in progress and stop the idle timer; DONE (an
-            % onCleanup) ends it, and when the outermost update ends, arms
-            % the idle timer: the last thing an update does, even on error.
-            obj.Busy = obj.Busy + 1;
-            obj.stopIdle();
-            done = onCleanup(@() obj.endBusy());
         end
 
         function endBusy(obj)
@@ -1554,7 +1560,7 @@ classdef (Abstract) AppWindow < handle
             changed = false;
             for k = 1:numel(obj.Views)
                 view = obj.Views{k};
-                if isvalid(view) && view.Mode == "density"
+                if isvalid(view) && view.needsSettle()
                     view.settle();
                     changed = true;
                 end
@@ -1594,7 +1600,7 @@ classdef (Abstract) AppWindow < handle
                 % again when it ends. A callback queued before the last
                 % stop or arm: nothing either.
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
-                    if patworks.app.internal.isExporting()
+                    if patworks.app.internal.isDrawing()
                         obj.armIdle(0.2);
                     else
                         obj.settleViews(false);
@@ -1618,6 +1624,7 @@ classdef (Abstract) AppWindow < handle
         end
 
         function releaseParts(obj)
+            obj.stopIdle();   % a callback already queued draws nothing any more
             obj.NavigationPending = false;
             obj.releaseNavigationTimer();
             if ~isempty(obj.IdleTimer) && isvalid(obj.IdleTimer)

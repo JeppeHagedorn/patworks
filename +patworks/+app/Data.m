@@ -588,6 +588,7 @@ classdef Data < patworks.app.internal.AppWindow
                 enabled (1,1) logical = true
             end
             obj.requireWindow();
+            busy = obj.beginBusy(); %#ok<NASGU>
             obj.Views.Spectra.showAllLines(enabled);
             action = "Density view while editing";
             if enabled

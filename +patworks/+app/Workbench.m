@@ -1554,6 +1554,7 @@ classdef Workbench < patworks.app.internal.AppWindow
                 return
             end
             obj.SummaryKey = drawn;
+            obj.PlotsPending = false;   % the timer has nothing left to draw
             if show && isempty(obj.UI.SummaryPlots)
                 obj.UI.SummaryPlots = buildSummaryPlots(obj.UI.SummaryPage);
             end
@@ -1589,7 +1590,7 @@ classdef Workbench < patworks.app.internal.AppWindow
             if ~isvalid(obj)
                 return
             end
-            if obj.PlotsPending && obj.hasWindow() && patworks.app.internal.isExporting()
+            if obj.PlotsPending && obj.hasWindow() && patworks.app.internal.isDrawing()
                 obj.startPlotTimer(0.2);
             else
                 obj.guarded(@() obj.drawPendingPlots());
