@@ -378,11 +378,11 @@ classdef GaussianProcessModel
                     (fit.Weight.'*(1./(1 + exp(-fit.Theta(:, fit.Layout.Correlation))))).';
                 [each, scaled] = deal(zeros(numel(rows), 1));
                 for s = reshape(find(fit.Weight > 0), 1, [])
-                    [error1, error2] = patworks.doe.internal.leaveOneOut( ...
+                    [plain, inErrors] = patworks.doe.internal.leaveOneOut( ...
                         fit.InverseRoot(:, :, s), ones(numel(rows), 1), ...
                         (fit.Y - fit.Center)/fit.Scale);
-                    each = each + fit.Weight(s)*error1;
-                    scaled = scaled + fit.Weight(s)*error2;
+                    each = each + fit.Weight(s)*plain;
+                    scaled = scaled + fit.Weight(s)*inErrors;
                 end
                 residuals(rows, k) = fit.Scale*each;
                 standardized(rows, k) = scaled;
@@ -406,8 +406,10 @@ end
 function summary = summaryOf(residuals, standardized, y)
     % Root mean square error and explained share, per response.
     apart = y - mean(y, 1, 'omitnan');
-    error1 = sum(residuals.^2, 1, 'omitnan');
+    total = sum(residuals.^2, 1, 'omitnan');
+    number = sum(~isnan(residuals), 1);
+    share = 1 - total./sum(apart.^2, 1, 'omitnan');
+    share(number == 0) = NaN;
     summary = struct('Residuals', residuals, 'Standardized', standardized, ...
-        'Error', sqrt(error1./sum(~isnan(residuals), 1)), ...
-        'R2', 1 - error1./sum(apart.^2, 1, 'omitnan'));
+        'Error', sqrt(total./number), 'R2', share);
 end

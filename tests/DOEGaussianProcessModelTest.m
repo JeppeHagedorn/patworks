@@ -355,6 +355,13 @@ classdef DOEGaussianProcessModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(find(isnan(check.Residuals)), 8);
             testCase.verifyTrue(isfinite(check.Error));
             testCase.verifyFalse(any(isnan(model.LeaveOneOut.Residuals)));
+            % Five runs for six terms: no run can be left out.
+            item = testCase.Reference.Cases(1);
+            few = tableOf(item, item.Runs(1:5, :));
+            check = secondOrderCheck(patworks.doe.GaussianProcessModel(schemaOf(item), few, item.Y(1:5)));
+            testCase.verifyEqual([check.NumTerms, check.NumRuns], [6 5]);
+            testCase.verifyFalse(check.AllDefined);
+            testCase.verifyEqual([check.Error, check.R2], [NaN NaN]);
         end
         function shiftedDaysDoNotHideASecondOrderModel(testCase)
             % A quadratic with shifts of a fifth of its range between 3 days.
