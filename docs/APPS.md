@@ -1129,11 +1129,21 @@ has a control for. **It does not keep** what the window has no control for:
 - a fixed order of runs (`Randomize=false`)
 - special forms of a family: the inscribed composite, the fold-over, the maximin
   hypercube, another number of fake factors, your own choice of blends
+- runs that were added later (`patworks.doe.addRuns`)
 
 The page Plan names what applies to your plan before you change anything, and
 Ctrl+Z brings the opened plan back. A constraint function of your script stays
 in force until you type a limit. It cannot be saved: to use `Restore=` later,
 open the window with the same plan.
+
+A plan with rounds opens with all its runs, and the run sheet has a column
+`Round`. Read the sheets of the rounds one after the other: the results that are
+there stay. The column `State` of a sheet says which runs failed, were withdrawn
+or skipped; their results are not used, and `result(app).Plan` keeps the states
+and the settings that were really used. A plan that began with runs of your own
+(`patworks.doe.addRuns(factors, runs)`) has no family. The page Plan then shows
+*Given runs*, and its settings are off, because no single one of them can change.
+**Use suggestion** starts a new plan with the same factors.
 
 `result(app)` holds `Factors`, `Plan`, `RunSheet`, `Suggestion`, `Precision`,
 `Power`, `Assumed`, `Held`, `Results`, `ResponseUnits` and `Restore`. **Use
@@ -1198,7 +1208,8 @@ First use:
 5. **Confirm** (key 3). Press **Plan these runs**, make a few new runs at the
    setting and type or read their results. The verdict compares their mean with
    the range that the model gives for a mean of that many runs, and with your
-   limits.
+   limits. **Add these runs to the data** then makes them part of the experiment
+   (see [Added runs](#added-runs)).
 
 What it does not promise:
 
@@ -1210,15 +1221,16 @@ What it does not promise:
   that keep them all. It needs a limit, a map of two factors, runs to spare and
   runs that were not made in groups.
 - *Confirmed* means that the new runs do not contradict the model at this
-  setting. It says nothing about other settings. The window does not refit the
-  models with the new runs.
+  setting. It says nothing about other settings. Runs that you add to the data
+  cannot confirm the models any more, because the models are then fitted with
+  them.
 - To try a setting of your own, click or tap the map and press **Use my setting**. The
   goals do not change, and **Show best** goes back.
 
 `result(app)` holds `Models`, `ResponseNames`, `Analysis`, `Goals`, `Best` (`[]`
 without goals), `Region`, `Chance`, `Setting`, `SettingPrediction`,
-`Confirmation` and `Restore`. **Use model** hands it back. **Copy as code**
-writes a script that starts from your variables and makes `models`, `analysis`,
+`Confirmation`, `Restore` and, once runs were added, `Plan` and `Results` with
+all runs. **Use model** hands it back. **Copy as code** writes a script that starts from your variables and makes `models`, `analysis`,
 `limits`, `region`, `best`, `setting`, the prediction with its range and, when
 the window has them, `chance` and `confirmation`.
 
@@ -1237,6 +1249,43 @@ r = commit(app);                       % Use model
 r.Confirmation
 close(app)
 ```
+
+#### Added runs
+
+**Add these runs to the data** on the page Confirm (`addConfirmation(app)`)
+makes the confirmation runs a new round of the experiment. All pages use them
+from then on, and the counts say *17 + 3 runs*. It is one change that Ctrl+Z
+takes back, and it is kept in `Restore`.
+
+- **The settings used count.** If the filled sheet names another setting than
+  the planned one, the comparison on Confirm stays at the planned setting, but
+  the run enters the data at the setting of the sheet. A run outside the range
+  of a factor is kept in the plan and left out of the models; more than a tenth
+  of the range outside is refused.
+- **Runs without a result are left out**, except those that the sheet marks as
+  `failed`, `withdrawn` or `skipped` in a column `State`.
+- **Another day.** Runs of one day can all lie a little higher or lower than
+  those of another. **Made on another day** is ticked, and the new runs become a
+  block of their own in the plan. Untick it when they were made together with
+  the last runs.
+- **The models do not change how they treat days.** Whether they allow for a
+  shift between blocks is your choice on the page Model, **Account for groups of
+  runs**. The notes there say when added runs were made on another day and the
+  model ignores it.
+- **Confirm is empty afterwards.** New runs are needed to confirm the new model.
+  Reading the old sheet again is noticed.
+
+`result(app).Plan` is the plan with all runs and `result(app).Results` their
+results; save them with `patworks.doe.exportPlan` and `writetable`. The copied
+script writes the added runs out and makes the same two tables, `allPlan` and
+`allResults`. Runs cannot be added to an experiment with whole plots.
+
+A plan that has rounds already (from `patworks.doe.addRuns`) opens like any
+other plan. The window takes the settings that were really used, where the plan
+knows them, and no result of a run that failed, was withdrawn or skipped. Give
+it the results of `patworks.doe.joinResults` or the filled run sheet. Its rounds
+are blocks of the plan, so the models allow for them from the start where the
+runs are enough for that.
 
 ### From the plan to the answer
 

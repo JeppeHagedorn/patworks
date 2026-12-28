@@ -1539,12 +1539,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             results = obj.Base.Results;
         end
 
-        function args = roundArguments(obj, round, isFirst)
+        function args = roundArguments(obj, entry, isFirst)
             % The options of addRuns for a round. The condition of the window
             % goes into the plan with the first one.
-            args = {'Type', round.Type, 'Randomize', round.Randomize, 'Note', round.Note};
-            if ~isempty(round.Block)
-                args = [args, {'Block', round.Block}];
+            args = {'Type', entry.Type, 'Randomize', entry.Randomize, 'Note', entry.Note};
+            if ~isempty(entry.Block)
+                args = [args, {'Block', entry.Block}];
             end
             if isFirst && ~isempty(obj.Constraint) && ~obj.Given.ConstraintFromPlan
                 args = [args, {'ConstraintFcn', obj.Constraint}];
@@ -2729,7 +2729,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     note = obj.GroupNote + " " + note;
                 elseif ~hasGroups(obj.Given)
                     note = "Added runs were made on another day, and this model does not allow for that. " + ...
-                        "Switch it on with ""Account for groups of runs"".";
+                        """Account for groups of runs"" switches it on.";
                 end
                 parts(end+1) = "Caution: " + note;
             end
