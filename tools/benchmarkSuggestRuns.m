@@ -24,6 +24,7 @@ function report = benchmarkSuggestRuns(options)
     %       NumRuns  - runs per round after the first ones (default 1). The last
     %                  round has what is left of the runs. The reference values
     %                  were made with one run per round
+    %       ExtraRuns - runs in all beyond the usual 14 to 18, 0 to 30 (default 0)
     %       GapRun   - option of suggestRuns (default true). It counts in rounds
     %                  of 3 or more on the surfaces to maximize without a
     %                  limit: "quadratic", "skewed", "twoPeaks", "category" and
@@ -68,6 +69,7 @@ function report = benchmarkSuggestRuns(options)
         options.Noise (1,:) double {mustBeMember(options.Noise, [0.05 0.15])} = [0.05 0.15]
         options.Seeds (1,:) double {mustBeInteger, mustBeInRange(options.Seeds, 1, 20)} = 1:20
         options.NumRuns (1,1) double {mustBeInteger, mustBeInRange(options.NumRuns, 1, 10)} = 1
+        options.ExtraRuns (1,1) double {mustBeInteger, mustBeInRange(options.ExtraRuns, 0, 30)} = 0
         options.GapRun (1,1) logical = true
     end
     part = string(options.Part);
@@ -78,14 +80,15 @@ function report = benchmarkSuggestRuns(options)
     names = ["quadratic", "skewed", "twoPeaks", "category", "mixture", "limit", "target"];
     reference = referenceShortfall();
     rows = cell(0, 1);
-    fprintf('SUGGESTRUNS rounds of %d, GapRun %s\n', options.NumRuns, string(options.GapRun));
+    fprintf('SUGGESTRUNS rounds of %d, GapRun %s, %d extra runs\n', options.NumRuns, ...
+        string(options.GapRun), options.ExtraRuns);
     for name = options.Problems
         number = find(names == name);
         for noise = options.Noise
             for seed = options.Seeds
                 started = tic;
                 [shortfall, overLimit, stoppedAt, stopShortfall] = experiment( ...
-                    problemOf(number, seed), noise, options.NumRuns, options.GapRun);
+                    problemOf(number, seed, options.ExtraRuns), noise, options.NumRuns, options.GapRun);
                 expected = reference(seed, 2*number - (noise < 0.1));
                 rows{end+1, 1} = table(name, noise, seed, shortfall, expected, overLimit, ...
                     stoppedAt, stopShortfall, toc(started), VariableNames=["Problem", "Noise", ...
@@ -120,7 +123,7 @@ end
 function timeOneCall()
     % 3 factors, 20 runs, a goal and a limit, 3 suggested runs: the target of
     % the plan for 1.4.0 is 20 s. The first call includes loading the code.
-    problem = problemOf(1, 1);
+    problem = problemOf(1, 1, 0);
     runs = reshape(uniforms(99, 1, 1, 60), 20, 3);
     noise = reshape(problem.Noise(1:20), [], 1);
     y = [problem.Goal(runs) + 0.05*noise, 0.3 + 0.8*runs(:, 1) + 0.3*runs(:, 2) + 0.02*flipud(noise)];
@@ -214,7 +217,7 @@ function u = numbersOf(schema, runs)
     u(:, isNumber) = (u(:, isNumber) + 1)/2;
 end
 
-function problem = problemOf(number, seed)
+function problem = problemOf(number, seed, extraRuns)
     % One surface with a range from 0 to 1 over a grid of the region.
     p = uniforms(number, 1, seed, 12);
     names = ["A", "B", "C"];
@@ -279,6 +282,7 @@ function problem = problemOf(number, seed)
         problem.Targets = 0.7;
     end
     problem.Schema = patworks.doe.FactorSchema(names, Types=types, Bounds=bounds, Levels=levels);
+    problem.NumRuns = problem.NumRuns + extraRuns;
     problem.Noise = -sqrt(2)*erfcinv(2*reshape(uniforms(number, 2, seed, 2*problem.NumRuns), [], 2));
 end
 

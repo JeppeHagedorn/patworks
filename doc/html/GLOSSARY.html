@@ -21,6 +21,7 @@ variables (components), e a residual (predicted − observed), h leverage.</p>
 <tr><td>RMSEC, RMSECV, RMSEP, SEP, bias</td><td><code>crossValidate</code>, <code>regressionStatistics</code>, reports</td><td><a href="#errors-and-statistics">Errors and statistics</a></td></tr>
 <tr><td>MCC, McNemar</td><td>classifier validation</td><td><a href="#classification">Classification</a></td></tr>
 <tr><td>Venetian, contiguous, grouped, nested</td><td><code>makeSplits</code>, the CV scheme window</td><td><a href="#cross-validation">Cross-validation</a></td></tr>
+<tr><td>Round, waiting run, expected improvement, worthwhile gain</td><td><code>suggestRuns</code>, <code>addRuns</code>, run sheets</td><td><a href="#experiments-in-rounds">Experiments in rounds</a></td></tr>
 <tr><td>Recipe, curation, scan key, cohort</td><td><code>Pipeline</code>, <code>Curation</code>, <code>SpectralData</code></td><td><a href="#patworks-data-and-workflow">PATworks data and workflow</a></td></tr>
 <tr><td>Hand-off, stale stage, Restore</td><td>the app windows and the Workbench</td><td><a href="#apps-and-the-workbench">Apps and the Workbench</a></td></tr>
 </tbody>
@@ -159,6 +160,36 @@ tuning repeated inside each outer training set.
 <a href="VALIDATION.html#estimate-the-error-of-a-tuned-model-nested-cv">Validation</a></p>
 <p><strong>Test set.</strong> Samples kept out of every choice and predicted once at the
 end (<code>Role</code> "test" in the bundled studies). <a href="VALIDATION.html#choose-a-test-set">Validation</a></p>
+<h2 id="experiments-in-rounds">Experiments in rounds</h2>
+<p>The words of plans (factor, block, center point, lack of fit) are in the
+<a href="DOE.html#words-used-in-this-guide">guide to experiments</a>.</p>
+<p><strong>Bayesian optimisation.</strong> Choosing the next experiments from a model of the
+results so far, where they are likely to improve the best setting.
+<code>patworks.doe.suggestRuns</code>. <a href="DOE.html#which-run-next">Which run next?</a></p>
+<p><strong>Gaussian process.</strong> A smooth model without a stated formula: settings that are
+close to each other give similar results, and how close is learned from the data.
+It gives a prediction and its uncertainty everywhere; far from all runs it is
+unsure. <code>patworks.doe.GaussianProcessModel</code> for experiments,
+<code>patworks.regression.GaussianProcess</code> for calibrations.
+<a href="DOE.html#use-the-smooth-model-by-itself">Smooth model</a></p>
+<p><strong>Expected improvement.</strong> By how much a new run is expected to beat the best
+setting so far, on average, a worse result counting as zero. High where the
+model expects a good result and where it knows little. <code>suggestRuns</code> uses a form
+for noisy results and shows it as <code>Details.Gain</code>. It ranks runs; it is no rule for
+stopping. <a href="DOE.html#the-loop">Which run next?</a></p>
+<p><strong>Waiting run.</strong> A run that is planned or made but has no result yet (also called
+a <em>pending</em> run). No new run is proposed close to it.
+<a href="DOE.html#what-happened-to-a-run">What happened to a run</a></p>
+<p><strong>Gap run.</strong> The last run of a round of three or more. It goes into the largest gap
+between all runs so far, in case there is a second peak (<code>Kind</code> is <code>&quot;spread&quot;</code>).
+<a href="DOE.html#one-run-of-the-round-for-the-largest-gap">Largest gap</a></p>
+<p><strong>Worthwhile gain.</strong> The smallest improvement that is worth more runs to you, in
+the unit of the response. A decision about cost, not a statistic. Advice to stop
+needs it (<code>WorthwhileGain</code>). <a href="DOE.html#when-to-stop">When to stop</a></p>
+<p><strong>Recommended setting (Best).</strong> The setting that the model favours now, among those
+that keep all limits with the chance you ask for. It is a prediction until new runs
+confirm it, and not the run with the highest result.
+<a href="DOE.html#limits-and-chances">Limits and chances</a></p>
 <h2 id="patworks-data-and-workflow">PATworks data and workflow</h2>
 <p><strong>SpectralData.</strong> The spectra with their axis, units, responses and a
 sample table (<code>SampleID</code>, <code>Role</code>, <code>Batch</code>, ...), passed to every fit,

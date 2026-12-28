@@ -39,7 +39,10 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             testCase.verifyEqual(next.Stop.Previous, NaN);
             testCase.verifyFalse(next.Stop.Advised);
             testCase.verifyEqual(next.ModelCheck.NumRuns, 7);
-            testCase.verifyEqual(height(next.Progress), 7);
+            made = sheet.RunID(sheet.State ~= "failed");               % in the order made
+            testCase.assertNotEqual(sheet.RunID, sort(sheet.RunID));
+            testCase.verifyEqual(next.Progress.RunID, made);
+            testCase.verifyEqual(next.Progress.BestSoFar, cummax(sheet.Yield(sheet.State ~= "failed")));
             testCase.verifyEqual(next.Details.Kind == "spread", [false; false; true]);
 
             next.Settings.pH(2) = 6.8;

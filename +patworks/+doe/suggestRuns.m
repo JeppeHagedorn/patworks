@@ -509,7 +509,7 @@ function record = recordOf(experiment, options)
                 'Runs needs one row per run of the plan, in standard order (%d).', number);
         end
         record.RunIDs = reshape(string(experiment.RunIDs), [], 1);
-        record.RunOrder = reshape(experiment.RunOrder, [], 1);
+        record.RunOrder(experiment.RunOrder, 1) = (1:number).';      % when each run was made
         record.RoundNumber = ones(number, 1);
         if isfield(experiment, 'RoundNumber')
             record.RoundNumber = reshape(experiment.RoundNumber, [], 1);

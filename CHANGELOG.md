@@ -12,6 +12,33 @@ All notable changes to **PATworks** are documented in this file.
   levels into account. Advice to stop needs a `WorthwhileGain`, and it can be
   wrong, nearly always because of a missed second peak. A plan made for a
   second-order model is often as good; the help says when.
+- In rounds of 3 or more runs `suggestRuns` keeps the last one for the largest
+  gap between all runs, in case there is a second peak (`GapRun`, default true;
+  one response to maximize or minimize, no limits). In simulations this made
+  wrong advice to stop rarer, for about one run more per experiment. The plan
+  remembers the run in `History.GapRun`.
+- `patworks.app.ResponseSurface`: page Next runs. It suggests the next runs for
+  your goals, says in one sentence what to do now, takes their results and
+  states, adds them to the data and says when stopping is reasonable. One curve
+  per factor shows the best setting with the range of a new run, another plot
+  the progress of the best result. Confirmation runs at that setting are
+  compared with the same smooth model.
+- `patworks.app.ResponseSurface`: "Add these runs to the data" on the page
+  Confirm (`addConfirmation`) makes the confirmation runs part of the
+  experiment. The runs count at the settings that were used and become a block
+  of their own unless you say that they were made on the same day. Undo, saved
+  sessions and the copied code include them; `result(app)` has the extended
+  `Plan` and `Results`.
+- Both experiment windows open plans with rounds of runs. They use the settings
+  that were really used and no result of a run that failed, was withdrawn or
+  skipped. `patworks.app.Experiment` shows runs that no family planned as "Given
+  runs" and reads the sheets of several rounds one after the other.
+- Guide "Which run next?" in `docs/DOE.md`: a plan or one round after another,
+  the loop with run sheets, states of a run, days, limits, when to stop, and
+  what is not offered. The glossary has a section on experiments in rounds.
+- Lesson `experimentalOptimization` (simulated coffee) and `demoNextRuns`, both
+  with a case where a classical plan serves as well.
+- The skill `patworks-matlab` covers choosing the next runs.
 - `patworks.doe.GaussianProcessModel`: a smooth model of an experiment without a
   stated formula, for responses with ridges, plateaus or several peaks. It
   allows for shifts between days (`Blocks`), missing results, categories and
@@ -42,6 +69,9 @@ All notable changes to **PATworks** are documented in this file.
   response by `joinResults`, and `exportPlan` does not take these names, nor
   `WholePlot`, as `ResponseNames`.
 - The text of the warning `patworks:doe:SettingsDiffer`.
+- The two experiment windows no longer read columns named `RoundNumber`, `State`
+  or `Note` as responses, and `Experiment` does not take these names for new
+  factors or responses.
 - `patworks.version` warns once per session (`patworks:version:Unreadable`)
   when it cannot read its version. The value is still "unknown".
 

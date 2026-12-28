@@ -941,6 +941,7 @@
       {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]},
       {"name": "ResponseUnits", "kind": "namevalue", "type": ["string", "vector"]},
       {"name": "NumRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "GapRun", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "IgnoreAdvice", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "MaxRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "WorthwhileGain", "kind": "namevalue", "type": ["numeric", "vector"]},

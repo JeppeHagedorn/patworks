@@ -374,7 +374,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [speed, quadratic, skewed, twoPeaks, category, mixture, limit, target]
+        # gap and noGap: 200 experiments each with rounds of 3, with and without
+        # the run that fills the largest gap; Long: 8 runs more per experiment.
+        part: [speed, quadratic, skewed, twoPeaks, category, mixture, limit, target,
+               gap, noGap, gapLong, noGapLong]
     env:
       PATWORKS_BENCHMARK_PART: ${{ matrix.part }}
     steps:
@@ -388,14 +391,17 @@ jobs:
         with:
           release: R2026b
 
-      - name: Time a call, or make 40 simulated experiments
+      - name: Time a call, or make simulated experiments
         uses: matlab-actions/run-command@v2
         with:
           command: >-
             patworks.setup;
             addpath('tools');
             part = string(getenv('PATWORKS_BENCHMARK_PART'));
+            kinds = ["twoPeaks", "quadratic", "skewed", "category", "mixture"];
             if part == "speed", benchmarkSuggestRuns(Part="speed");
+            elseif contains(part, "gap", IgnoreCase=true), benchmarkSuggestRuns(Part="quality",
+            Problems=kinds, NumRuns=3, GapRun=startsWith(part, "gap"), ExtraRuns=8*endsWith(part, "Long"));
             else, benchmarkSuggestRuns(Part="quality", Problems=part); end
 
   # Renders the help example of every patworks.plot function to a PNG for
