@@ -7,10 +7,10 @@ function best = findBestSetting(models, options)
     %   confirmRuns. optimizeCandidates ranks settings that you list yourself.
     %
     %   Inputs:
-    %       MODELS - ResponseSurfaceModel with one or more responses, or a cell
-    %                array of such models with the same factors. The responses
-    %                are taken in order: those of the first model, then those of
-    %                the second, and so on
+    %       MODELS - ResponseSurfaceModel or GaussianProcessModel with one or
+    %                more responses, or a cell array of such models with the
+    %                same factors. The responses are taken in order: those of the
+    %                first model, then those of the second, and so on
     %
     %   Options:
     %       Goals         - required: one per response, or one for all
@@ -32,6 +32,9 @@ function best = findBestSetting(models, options)
     %       ConstraintFcn - @(runs) one logical value per row of the table RUNS:
     %                       the settings that can be run (default [], all inside
     %                       the bounds)
+    %       Plan          - plan of patworks.doe.design whose stored condition
+    %                       counts too (default [], none). With ConstraintFcn as
+    %                       well both must hold
     %       Round         - round the setting to Step (default true)
     %       Step          - step per factor, NaN to choose it (default [], the
     %                       largest 1, 2 or 5 times a power of ten that is not
@@ -110,8 +113,9 @@ function best = findBestSetting(models, options)
     %       ResponseRange when a standard error is not defined. A response that
     %       is the same everywhere is left out of this distance.
     %
-    %       With whole plots or random blocks a new run lies in a new whole plot
-    %       and block; with fixed blocks predictions are for an average block.
+    %       With whole plots or random blocks, and with the blocks of a
+    %       GaussianProcessModel, a new run lies in a new whole plot and block;
+    %       with fixed blocks predictions are for an average block.
     %
     %       Rounding tries the multiples of Step on both sides of the exact
     %       setting in every combination and takes the best. The largest part of
@@ -131,9 +135,16 @@ function best = findBestSetting(models, options)
     %       the random numbers of your session do not change. Several settings
     %       can be equally good; then one of them is returned.
     %
+    %       With a GaussianProcessModel the search has 40 starts instead of
+    %       480, because its predictions take longer. For the goal "target" such
+    %       a model often has many settings whose prediction is exactly on
+    %       target, of which only those near the runs are well known; this
+    %       function does not tell them apart.
+    %
     %   Errors: patworks:doe:GoalSettings when goals, limits, targets, importance
     %   or steps do not fit the responses, patworks:doe:NoFeasibleRuns when
-    %   ConstraintFcn allows none of the settings tried.
+    %   ConstraintFcn or Plan allows none of the settings tried,
+    %   patworks:doe:SchemaMismatch when Plan has other factors than the model.
     %
     %   References:
     %       Derringer, G. and Suich, R. (1980). Simultaneous optimization of
@@ -171,6 +182,7 @@ function best = findBestSetting(models, options)
         options.Confidence (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, ...
             mustBeGreaterThan(options.Confidence, 0), mustBeLessThan(options.Confidence, 1)} = 0.95
         options.ConstraintFcn = []
+        options.Plan = []
         options.Round (1,1) logical = true
         options.Step = []
     end
@@ -184,7 +196,9 @@ function best = findBestSetting(models, options)
             'not defined. Use Require="prediction", or add runs.']);
     end
     step = patworks.doe.internal.roundingStep(schema, options.Step);
-    constraint = options.ConstraintFcn;
+    constraint = patworks.doe.internal.planConstraint(options.Plan, options.ConstraintFcn, schema);
+    numStarts = 480;
+    if fitted.IsProcess, numStarts = 40; end     % its predictions take much longer
 
     % Where the search may start: a grid, an even sample, and the runs.
     region = patworks.doe.internal.regionPoints(schema, constraint);
@@ -206,7 +220,8 @@ function best = findBestSetting(models, options)
         direction = 1;
         if goals.Kind(k) == "minimize", direction = -1; end
         found = patworks.doe.internal.directSearch(schema, ...
-            @(coded) direction*oneResponse(fitted, coded, k), points, ConstraintFcn=constraint);
+            @(coded) direction*oneResponse(fitted, coded, k), points, ...
+            ConstraintFcn=constraint, NumStarts=numStarts);
         bestAlone(k) = direction*found.Score;
         ends = [ends; found.Coded]; %#ok<AGROW> one row per goal
         numEvaluated = numEvaluated + found.NumEvaluated;
@@ -226,7 +241,7 @@ function best = findBestSetting(models, options)
     % judged, so that the last digit of a prediction cannot undo what it found.
     found = patworks.doe.internal.directSearch(schema, ...
         @(coded) patworks.doe.internal.goalScore(fitted, goals, coded, 1), ...
-        [points; ends], ConstraintFcn=constraint);
+        [points; ends], ConstraintFcn=constraint, NumStarts=numStarts);
     numEvaluated = numEvaluated + found.NumEvaluated;
     setting = found.Setting;
     coded = found.Coded;
@@ -300,6 +315,13 @@ function coded = runsOfTheFits(fitted, constraint)
     for k = 1:numel(fitted.Models)
         runs = fitted.Models{k}.Runs;            % [] in models saved by 1.2.0
         coded{k} = zeros(0, numel(schema.Names));
+        if ~isempty(fitted.Parts(k).Processes)
+            % Runs that were made just outside the bounds are no settings to start from.
+            [codes, inside] = patworks.doe.internal.codeMadeRuns(schema, runs);
+            inside(inside) = patworks.doe.internal.feasibleRuns(constraint, runs(inside, :));
+            coded{k} = codes(inside, :);
+            continue
+        end
         if istable(runs) && ~isempty(runs)
             runs = runs(patworks.doe.internal.feasibleRuns(constraint, runs), :);
             coded{k} = table2array(schema.encode(runs));
@@ -309,7 +331,7 @@ function coded = runsOfTheFits(fitted, constraint)
 end
 
 function [predicted, lower, upper] = publicPrediction(fitted, setting)
-    % What ResponseSurfaceModel.predict returns for the setting, to the last bit.
+    % What the predict method of the models returns for the setting, to the last bit.
     number = numel(fitted.Models);
     [predicted, lower, upper] = deal(cell(1, number));
     for k = 1:number

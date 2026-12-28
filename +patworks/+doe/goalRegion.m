@@ -8,10 +8,10 @@ function region = goalRegion(models, options)
     %   limits use designSpaceMC.
     %
     %   Inputs:
-    %       MODELS - ResponseSurfaceModel with one or more responses, or a cell
-    %                array of such models with the same factors. The responses
-    %                are taken in order: those of the first model, then those of
-    %                the second, and so on
+    %       MODELS - ResponseSurfaceModel or GaussianProcessModel with one or
+    %                more responses, or a cell array of such models with the
+    %                same factors. The responses are taken in order: those of the
+    %                first model, then those of the second, and so on
     %
     %   Options:
     %       Limits        - one row [low high] per response; -Inf or Inf where
@@ -36,6 +36,9 @@ function region = goalRegion(models, options)
     %       ConstraintFcn - @(runs) one logical value per row of the table RUNS:
     %                       the settings that can be run (default [], all inside
     %                       the bounds)
+    %       Plan          - plan of patworks.doe.design whose stored condition
+    %                       counts too (default [], none). With ConstraintFcn as
+    %                       well both must hold
     %       IncludeRegionShare - also compute RegionShare (default true). It does
     %                       not depend on Factors and Fixed: leave it out while
     %                       only the slice changes
@@ -96,12 +99,14 @@ function region = goalRegion(models, options)
     %       of them, as the Setting of findBestSetting does, take out the part
     %       that shall take the remainder: Fixed=removevars(best.Setting,"C").
     %
-    %       With whole plots or random blocks a new run lies in a new whole plot
-    %       and block; with fixed blocks predictions are for an average block.
+    %       With whole plots or random blocks, and with the blocks of a
+    %       GaussianProcessModel, a new run lies in a new whole plot and block;
+    %       with fixed blocks predictions are for an average block.
     %
     %   Errors: patworks:doe:GoalFactors when Factors do not make a slice,
     %   patworks:doe:GoalSettings when limits or fixed values do not fit, or
-    %   Require="interval" with a model that has no range.
+    %   Require="interval" with a model that has no range,
+    %   patworks:doe:SchemaMismatch when Plan has other factors than the model.
     %
     %   References:
     %       Myers, R.H., Montgomery, D.C. and Anderson-Cook, C.M. (2016).
@@ -138,6 +143,7 @@ function region = goalRegion(models, options)
         options.Confidence (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, ...
             mustBeGreaterThan(options.Confidence, 0), mustBeLessThan(options.Confidence, 1)} = 0.95
         options.ConstraintFcn = []
+        options.Plan = []
         options.IncludeRegionShare (1,1) logical = true
     end
     fitted = patworks.doe.internal.responseModels(models, options.Confidence);
@@ -150,10 +156,7 @@ function region = goalRegion(models, options)
             ['This fit has no runs left to judge its scatter, so the range of a new run is ' ...
             'not defined. Use Require="prediction", or add runs.']);
     end
-    constraint = options.ConstraintFcn;
-    if ~isempty(constraint) && ~isa(constraint, 'function_handle')
-        error('patworks:doe:Constraint', 'ConstraintFcn must be a function handle.');
-    end
+    constraint = patworks.doe.internal.planConstraint(options.Plan, options.ConstraintFcn, schema);
 
     factors = sliceFactors(schema, options.Factors);
     fixed = fixedValues(schema, factors, options.Fixed);

@@ -1,13 +1,15 @@
 function result=optimizeCandidates(model,candidates,options)
     %optimizeCandidates - Rank candidate settings by predicted desirability
     %   RESULT = patworks.doe.optimizeCandidates(MODEL, CANDIDATES, Bounds=B)
-    %   predicts every candidate setting with a fitted ResponseSurfaceModel,
-    %   scores the predictions with desirability and returns the best rows.
+    %   predicts every candidate setting with a fitted ResponseSurfaceModel or
+    %   GaussianProcessModel, scores the predictions with desirability and
+    %   returns the best rows.
     %   Use it to propose the next settings to try; confirm them with new
     %   experiments.
     %
     %   Inputs:
-    %       MODEL      - patworks.doe.ResponseSurfaceModel
+    %       MODEL      - patworks.doe.ResponseSurfaceModel or
+    %                    patworks.doe.GaussianProcessModel
     %       CANDIDATES - table of physical settings inside the factor bounds
     %
     %   Options:
@@ -40,7 +42,8 @@ function result=optimizeCandidates(model,candidates,options)
     %
     %   See also desirability, fitResponseSurface, designSpaceMC
     arguments
-        model (1,1) patworks.doe.ResponseSurfaceModel
+        model (1,1) {mustBeA(model,["patworks.doe.ResponseSurfaceModel", ...
+            "patworks.doe.GaussianProcessModel"])}
         candidates {mustBeA(candidates,'table')}
         options.Goals = "maximize"
         options.Bounds = []

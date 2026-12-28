@@ -90,7 +90,59 @@ classdef DOEPlanConstraintTest < matlab.unittest.TestCase
                     'patworks:doe:SchemaMismatch');
             end
         end
+
+        % --- Functions that take a plan ---------------------------------------
+        function bestSettingKeepsTheConditionOfThePlan(testCase)
+            % Yield rises with both factors, up to 100 at (80, 8). On the line
+            % of the condition it is highest, 90, at (80, 6).
+            [plan, model] = planAndModel(@(runs) runs.Temperature + 10*runs.pH <= 140 + 1e-9);
+            best = patworks.doe.findBestSetting(model, Goals="maximize");
+            testCase.verifyEqual(best.Setting{:, :}, [80 8]);
+            best = patworks.doe.findBestSetting(model, Goals="maximize", Plan=plan);
+            testCase.verifyLessThanOrEqual(best.Setting.Temperature + 10*best.Setting.pH, 140 + 1e-9);
+            testCase.verifyEqual(best.Predicted, 90, AbsTol=1e-3);
+            testCase.verifyEqual(best.Setting{:, :}, [80 6], AbsTol=1e-6);
+            % One more condition: both hold.
+            extra = @(runs) runs.Temperature <= 70;
+            best = patworks.doe.findBestSetting(model, Goals="maximize", Plan=plan, ConstraintFcn=extra);
+            testCase.verifyEqual(best.Setting{:, :}, [70 7], AbsTol=1e-6);
+            % Without Plan the result is that of ConstraintFcn alone.
+            stored = plan.Region.ConstraintFcn;
+            testCase.verifyEqual( ...
+                patworks.doe.findBestSetting(model, Goals="maximize", Plan=plan), ...
+                patworks.doe.findBestSetting(model, Goals="maximize", ConstraintFcn=stored));
+            other = patworks.doe.FactorSchema(["Time", "pH"]);
+            testCase.verifyError(@() patworks.doe.findBestSetting(model, Goals="maximize", Plan=other), ...
+                'patworks:doe:SchemaMismatch');
+            testCase.verifyError(@() patworks.doe.findBestSetting(model, Goals="maximize", Plan=3), ...
+                'patworks:doe:PlanInput');
+        end
+        function regionKeepsTheConditionOfThePlan(testCase)
+            stored = @(runs) runs.Temperature + 10*runs.pH <= 140 + 1e-9;
+            extra = @(runs) runs.Temperature <= 70;
+            [plan, model] = planAndModel(stored);
+            region = patworks.doe.goalRegion(model, Limits=[80 Inf], GridSize=21, Plan=plan);
+            testCase.verifyEqual(region.Feasible(:), stored(region.Settings));
+            same = patworks.doe.goalRegion(model, Limits=[80 Inf], GridSize=21, ConstraintFcn=stored);
+            testCase.verifyEqual([region.SliceShare, region.RegionShare], [same.SliceShare, same.RegionShare]);
+            region = patworks.doe.goalRegion(model, Limits=[80 Inf], GridSize=21, Plan=plan, ...
+                ConstraintFcn=extra, IncludeRegionShare=false);
+            testCase.verifyEqual(region.Feasible(:), stored(region.Settings) & extra(region.Settings));
+            old = plan;
+            old.Region.ConstraintFcn = "@(runs)runs.pH<=7";
+            testCase.verifyError(@() patworks.doe.goalRegion(model, Limits=[80 Inf], Plan=old), ...
+                'patworks:doe:Constraint');
+        end
     end
+end
+
+function [plan, model] = planAndModel(constraint)
+    % A plan with a condition and a model that needs no plan of its own: yield
+    % 100 - (80 - Temperature) - 5*(8 - pH).
+    plan = planWith(constraint);
+    runs = table([40; 80; 40; 80; 60], [5; 5; 8; 8; 6.5], VariableNames=["Temperature", "pH"]);
+    yield = 100 - (80 - runs.Temperature) - 5*(8 - runs.pH);
+    model = patworks.doe.fitResponseSurface(factors(), runs, yield);
 end
 
 function schema = factors()

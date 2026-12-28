@@ -6,8 +6,9 @@ function result = confirmRuns(models, setting, y, options)
     %   the setting. The runs must be new: not among those of the fit.
     %
     %   Inputs:
-    %       MODELS  - ResponseSurfaceModel with one or more responses, or a cell
-    %                 array of such models with the same factors
+    %       MODELS  - ResponseSurfaceModel or GaussianProcessModel with one or
+    %                 more responses, or a cell array of such models with the
+    %                 same factors
     %       SETTING - table with one row of physical settings, such as the
     %                 Setting of findBestSetting. Give the setting that was
     %                 really run
@@ -30,7 +31,8 @@ function result = confirmRuns(models, setting, y, options)
     %       Inside       - is Mean from Lower to Upper?
     %   Without values for a response, or when the model has no runs left to
     %   estimate its scatter, the range is NaN and Inside is false: the
-    %   response is not confirmed.
+    %   response is not confirmed. So it is for a GaussianProcessModel when all
+    %   its results were the same.
     %
     %   Notes:
     %       What it does not promise. Inside=true means that the new runs do not
@@ -46,8 +48,9 @@ function result = confirmRuns(models, setting, y, options)
     %       more runs make a sharper check. The new runs count as independent
     %       repeats of the whole run: samples taken from one run do not count as
     %       several.
-    %       With whole plots or random blocks all new runs are taken to share
-    %       one new whole plot and one new block. With fixed blocks the range is
+    %       With whole plots or random blocks, and with the blocks of a
+    %       GaussianProcessModel, all new runs are taken to share one new whole
+    %       plot and one new block. With fixed blocks the range is
     %       for an average block and does not allow for a shift between the days
     %       or batches of the experiment and those of the new runs.
     %
@@ -71,7 +74,8 @@ function result = confirmRuns(models, setting, y, options)
     %       check = patworks.doe.confirmRuns(model, best.Setting, [76.1; 75.8; 76.0], ...
     %           ResponseNames="Yield")
     %
-    %   See also findBestSetting, patworks.doe.ResponseSurfaceModel, designSpaceMC
+    %   See also findBestSetting, designSpaceMC, patworks.doe.ResponseSurfaceModel,
+    %   patworks.doe.GaussianProcessModel
     arguments
         models
         setting
