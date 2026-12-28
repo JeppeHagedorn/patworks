@@ -55,6 +55,12 @@ classdef DOEJoinResultsTest < matlab.unittest.TestCase
                 'patworks:doe:ResultColumns'}}, ...
             'splitSettingShortRow', {{["RunID,pH,Yield,Impurity"; "RUN-000001,5,4"], ...
                 'patworks:doe:ResultColumns'}}, ...
+            'splitNoteShortRow', {{["RunID,Note,Yield,Impurity"; "RUN-000001,80,5"], ...
+                'patworks:doe:ResultColumns'}}, ...
+            'splitNumberInNoteShortRow', {{["RunID,Note,Yield,Impurity"; "RUN-000001,it was 80,5"], ...
+                'patworks:doe:ResultColumns'}}, ...
+            'splitNoteOfARunSheet', {{["RunID,Temperature,pH,State,Note,Yield,Impurity"; ...
+                "RUN-000001,20,4,,80,5"], 'patworks:doe:ResultColumns'}}, ...
             'openQuote', {{["RunID,Yield"; "RUN-000001,""1"; "RUN-000002,2"], 'patworks:doe:ResultColumns'}}, ...
             'empty', {{"", 'patworks:doe:ResultColumns'}})
     end
@@ -161,6 +167,12 @@ classdef DOEJoinResultsTest < matlab.unittest.TestCase
             file = testCase.write("results.csv", ["RunID,Yield"; ",,,"; "RUN-000001,78"]);
             results = patworks.doe.joinResults(plan, file);
             testCase.verifyEqual(results.Yield, [78; NaN; NaN; NaN]);
+            % A short row with a remark in words, or in quotes, is a good row.
+            file = testCase.write("results.csv", ["RunID,Note,Yield,Impurity"; ...
+                "RUN-000001,slow,78"; "RUN-000002,""80,5 at the end"",79"]);
+            [results, info] = patworks.doe.joinResults(plan, file);
+            testCase.verifyEqual(results.Yield, [78; 79; NaN; NaN]);
+            testCase.verifyEqual(info.Notes, ["slow"; "80,5 at the end"; ""; ""]);
         end
         function changedSettingsGiveAWarning(testCase)
             plan = processPlan();        % 20, 80, 20, 80 degrees at pH 4, 4, 8, 8
@@ -330,7 +342,7 @@ classdef DOEJoinResultsTest < matlab.unittest.TestCase
                 "RUN-000002,4,82,failed"; "RUN-000003,8,83,"]);
             corrected = {["RunID,Yield"; "RUN-000001,18"], [18; NaN; 83; NaN], ["made"; "failed"; "made"; ""], ...
                     4, 'Run RUN-000001, Yield: 81 in '; ...
-                ["RunID,State"; "RUN-000002,made"], [81; 82; 83; NaN], ["made"; "made"; "made"; ""], ...
+                ["RunID,Yield,State"; "RUN-000002,82,made"], [81; 82; 83; NaN], ["made"; "made"; "made"; ""], ...
                     4, 'Run RUN-000002, State: failed in '; ...
                 ["RunID,State"; "RUN-000002,skipped"], [81; NaN; 83; NaN], ["made"; "skipped"; "made"; ""], ...
                     4, 'Run RUN-000002, State: failed in '; ...
@@ -403,6 +415,47 @@ classdef DOEJoinResultsTest < matlab.unittest.TestCase
             testCase.verifySubstring(messageOf(@() patworks.doe.joinResults(plan, sheet)), ...
                 'Run RUN-000005, State: "ok"');
         end
+        function sheetsFilledInWithReadtable(testCase)
+            % readtable and writetable turn columns that are still empty into NaN.
+            plan = roundPlan();
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = string(fullfile(folder, "sheet.csv"));
+            patworks.doe.exportPlan(plan, file, ResponseNames=["Yield", "Impurity"]);
+            sheet = readtable(file, TextType="string");
+            sheet.Yield = (81:87).';
+            writetable(sheet, file);
+            [results, info, joined] = testCase.verifyWarningFree(@() patworks.doe.joinResults(plan, file));
+            testCase.verifyEqual(results.Yield, (81:87).');
+            testCase.verifyEqual(results.Impurity, NaN(7, 1));
+            testCase.verifyEqual(info.Notes, strings(7, 1));
+            testCase.verifyEqual(joined.RunStates, repmat("made", 7, 1));
+            testCase.verifyEqual(joined.MadeRuns, plan.PhysicalRuns);
+            % The same words written out, also for settings; an empty row is empty.
+            file = testCase.write("words.csv", ["RunID,Temperature,State,Note,Yield"; ...
+                "RUN-000001,NaN,NaN,NaN,81"; "RUN-000002,80,<undefined>,NaT,NaN"; "NaN,NaN,NaN,NaN,NaN"]);
+            [results, info, joined] = testCase.verifyWarningFree(@() patworks.doe.joinResults(plan, file));
+            testCase.verifyEqual(results.Yield, [81; NaN(6, 1)]);
+            testCase.verifyEqual(info.Notes, strings(7, 1));
+            testCase.verifyEqual(joined.RunStates, ["made"; strings(6, 1)]);
+            testCase.verifyEqual(joined.MadeRuns, plan.PhysicalRuns);
+        end
+        function notesKeepWhatASpreadsheetMadeOfThem(testCase)
+            plan = processPlan();
+            values = {datetime(2026, 3, 12); true; 80.5; minutes(5)};
+            expected = [string(values{1}); "true"; "80.5"; string(values{4})];
+            source = table(plan.RunIDs, values, (1:4).', VariableNames=["RunID", "Note", "Yield"]);
+            [~, info] = patworks.doe.joinResults(plan, source);
+            testCase.verifyEqual(info.Notes, expected);
+            source.Note = [values{1}; NaT(3, 1)];
+            [~, info] = patworks.doe.joinResults(plan, source);
+            testCase.verifyEqual(info.Notes, [expected(1); strings(3, 1)]);
+            source.Note = {[1 2 3]; ''; ''; ''};
+            [~, info] = patworks.doe.joinResults(plan, source);
+            testCase.verifyEqual(info.Notes, ["a value of type double"; strings(3, 1)]);
+            % A state cannot be a date.
+            source.State = {values{1}; ''; ''; ''};
+            testCase.verifyError(@() patworks.doe.joinResults(plan, source), 'patworks:doe:RunState');
+        end
         function statesStayUntilASheetSpeaks(testCase)
             plan = roundPlan();
             plan.RunStates = ["made"; "failed"; "withdrawn"; ""; ""; ""; ""];
@@ -454,8 +507,79 @@ classdef DOEJoinResultsTest < matlab.unittest.TestCase
             [~, ~, second] = patworks.doe.joinResults(joined, later);
             testCase.verifyEqual(second.MadeRuns, joined.MadeRuns);
             later.Dose = [0; NaN];
-            [~, ~, third] = patworks.doe.joinResults(joined, later);
+            [~, ~, third] = testCase.verifyWarning(@() patworks.doe.joinResults(joined, later), ...
+                'patworks:doe:SettingsDiffer');
             testCase.verifyEqual(third.MadeRuns.Dose, [0.5; 0; 1.234; 10]);
+        end
+        function sheetsOfAllRoundsKeepTheSettingsUsed(testCase)
+            % The second run is planned at 80 degrees and made at 57.
+            plan = roundPlan();
+            planned = plan.PhysicalRuns.Temperature;
+            used = planned;
+            used(2) = 57;
+            first = patworks.doe.planRunSheet(plan, Rounds=1);
+            first.Yield = (81:84).';
+            first.Temperature(2) = 57;
+            [~, ~, known] = testCase.verifyWarning(@() patworks.doe.joinResults(plan, first), ...
+                'patworks:doe:SettingsDiffer');
+            testCase.verifyEqual(known.MadeRuns.Temperature, used);
+            % A sheet of all rounds, written before that was known and after it.
+            % Only the new runs are filled in.
+            before = patworks.doe.planRunSheet(plan);
+            before.Yield = [NaN(4, 1); (85:87).'];
+            after = patworks.doe.planRunSheet(known);
+            testCase.verifyEqual(after.Temperature, used);
+            testCase.verifyEqual(after.State, [repmat("made", 4, 1); strings(3, 1)]);
+            after.Yield = before.Yield;
+            for conflicts = ["error", "last"]
+                for start = {plan, known}
+                    for sources = {{first, before}, {first, after}, {before, first}, {after, first}}
+                        [results, info, joined] = testCase.verifyWarning(@() patworks.doe.joinResults( ...
+                            start{1}, sources{1}, Conflicts=conflicts), 'patworks:doe:SettingsDiffer');
+                        testCase.verifyEqual(results.Yield, (81:87).');
+                        testCase.verifyEqual(info.ChangedSettings, plan.RunIDs(2));
+                        testCase.verifyEqual(joined.MadeRuns.Temperature, used);
+                        testCase.verifyEqual(joined.RunStates, repmat("made", 7, 1));
+                    end
+                end
+            end
+            % The full sheet alone, with the old results copied into it.
+            after.Yield(1:4) = (81:84).';
+            before.Yield = after.Yield;
+            [~, info, joined] = testCase.verifyWarning(@() patworks.doe.joinResults(known, after), ...
+                'patworks:doe:SettingsDiffer');
+            testCase.verifyEqual(info.ChangedSettings, plan.RunIDs(2));
+            testCase.verifyEqual(joined.MadeRuns.Temperature, used);
+            % A result at the planned setting says so, and is not taken quietly.
+            [~, info, joined] = testCase.verifyWarning(@() patworks.doe.joinResults(known, before), ...
+                'patworks:doe:SettingsDiffer');
+            testCase.verifyEmpty(info.ChangedSettings);
+            testCase.verifyEqual(joined.MadeRuns.Temperature, planned);
+            testCase.verifyError(@() patworks.doe.joinResults(plan, {first, before}), ...
+                'patworks:doe:ResultsConflict');
+            [~, ~, joined] = testCase.verifyWarning(@() patworks.doe.joinResults(plan, {first, before}, ...
+                Conflicts="last"), 'patworks:doe:SettingsDiffer');
+            testCase.verifyEqual(joined.MadeRuns.Temperature, planned);
+            % A result withdrawn later: "made" in the other sheet is only a copy.
+            after.Yield(1:4) = NaN;
+            first.State(3) = "withdrawn";
+            [results, ~, joined] = testCase.verifyWarning( ...
+                @() patworks.doe.joinResults(known, {first, after}), 'patworks:doe:SettingsDiffer');
+            testCase.verifyEqual(results.Yield, [81; 82; NaN; 84; 85; 86; 87]);
+            testCase.verifyEqual(joined.RunStates(3), "withdrawn");
+        end
+        function usedSettingsAreReadWithEitherMark(testCase)
+            % 57.125 alone could also be 57125; the plan knows which it is.
+            plan = processPlan();
+            plan.MadeRuns = plan.PhysicalRuns;
+            plan.MadeRuns.Temperature(2) = 57.125;
+            for text = ["57.125", "57,125"]
+                file = testCase.write("results.csv", ["RunID;Temperature;Yield"; "RUN-000002;" + text + ";85,3"]);
+                [results, ~, joined] = testCase.verifyWarning(@() patworks.doe.joinResults(plan, file), ...
+                    'patworks:doe:SettingsDiffer');
+                testCase.verifyEqual(results.Yield(2), 85.3);
+                testCase.verifyEqual(joined.MadeRuns, plan.MadeRuns);
+            end
         end
         function settingsThatCannotBeUsed(testCase)
             schema = patworks.doe.FactorSchema(["Catalyst", "Dose"], ...
