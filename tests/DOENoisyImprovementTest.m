@@ -484,6 +484,37 @@ classdef DOENoisyImprovementTest < matlab.unittest.TestCase
             [~, coded] = patworks.doe.internal.gapRun(space, [-1 -1; 1 1]);
             testCase.verifyEqual(coded, [0 0], AbsTol=1e-12);
             testCase.verifyEmpty(patworks.doe.internal.gapRun(space, [-1 -1; 1 1; 0 0]));
+            % Failed runs at all three settings of its grid: no error, no setting.
+            failed = [-1 -1; 0 0; 1 1];
+            [setting, coded] = patworks.doe.internal.gapRun(space, [failed; 0.4 0.4], Failed=failed);
+            testCase.verifyEmpty(setting);
+            testCase.verifySize(coded, [0 2]);
+        end
+        function gapAtTheLastLevelOfTheLastFactor(testCase)
+            % 3125 combinations of levels. The runs leave out the highest level of
+            % the last factor, which stands at the end of the grid.
+            schema = patworks.doe.FactorSchema(["A", "B", "C", "D", "E"], ...
+                Bounds=repmat([0 4], 5, 1), Levels=repmat({0:4}, 1, 5));
+            space = patworks.doe.internal.searchFactors(schema, [], [], true);
+            testCase.verifySize(space.Sample, [3125 5]);
+            testCase.verifyEqual(sortrows(space.Sample), sortrows(space.Grid));
+            again = patworks.doe.internal.searchFactors(schema, [], [], true);
+            testCase.verifyEqual(again.Sample, space.Sample);
+            [a, b, c, d, e] = ndgrid([0 2 4], [0 2 4], [0 2 4], [0 2 4], [0 2]);
+            runs = [a(:), b(:), c(:), d(:), e(:)]/2 - 1;
+            setting = patworks.doe.internal.gapRun(space, runs);
+            testCase.verifyEqual(setting.E, 4);
+            % The first runs reach it too.
+            first = patworks.doe.internal.startRuns(space, 20, zeros(0, 5));
+            testCase.verifyEqual(max(first.E), 4);
+            % The same for a grid that stands in for a region too thin to sample.
+            schema = patworks.doe.FactorSchema(["A", "B", "C", "D", "E", "x", "y"], ...
+                Bounds=[repmat([0 4], 5, 1); 0 1; 0 1], Levels=[repmat({0:4}, 1, 5), {[0 1], [0 1]}]);
+            space = patworks.doe.internal.searchFactors(schema, ...
+                @(t) t.x == 0 & t.y == 0, [], false);
+            testCase.verifyFalse(space.IsUniform);
+            testCase.verifySize(space.Sample, [3125 7]);
+            testCase.verifyEqual(max(space.Sample(1:2000, 5)), 1);
         end
         function lastRunOfARoundFillsTheGap(testCase)
             data = testCase.Data;

@@ -23,7 +23,9 @@ function [setting, coded] = gapRun(space, runs, options)
     %   A setting that is rounded to an earlier run is passed over for the next
     %   best one. When every setting is taken, SETTING is [] and CODED has no
     %   rows. When the region is too small for an even sample, startRuns chooses
-    %   the setting that is farthest from the runs instead.
+    %   the setting that is farthest from the runs instead. SETTING is [] too
+    %   when that one is taken, or when all that startRuns tries lie next to a
+    %   failed run; a search may still find others then.
     %
     %   See also searchRuns, startRuns, searchFactors
     arguments
@@ -37,9 +39,15 @@ function [setting, coded] = gapRun(space, runs, options)
     [failedUnit, failedLabels] = patworks.doe.internal.processCoordinates(schema, options.Failed);
     isFree = @(values) awayFromRuns(schema, values, runUnit, runLabels, failedUnit, failedLabels);
     if ~space.IsUniform
-        [setting, coded] = patworks.doe.internal.startRuns(space, 1, runs, ...
-            Failed=options.Failed, Step=options.Step);
-        if ~isFree(coded), [setting, coded] = deal([], coded([], :)); end
+        try
+            [setting, coded] = patworks.doe.internal.startRuns(space, 1, runs, ...
+                Failed=options.Failed, Step=options.Step);
+            if isFree(coded), return; end
+        catch failure
+            if ~strcmp(failure.identifier, 'patworks:doe:NoFeasibleRuns'), rethrow(failure); end
+        end
+        setting = [];
+        coded = zeros(0, numel(schema.Names));
         return
     end
     pool = space.Sample(1:min(2000, size(space.Sample, 1)), :);

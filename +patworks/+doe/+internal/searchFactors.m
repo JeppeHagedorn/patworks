@@ -21,7 +21,9 @@ function space = searchFactors(schema, constraint, hold, onlyLevels)
     %       Grid, Sample - codes that cover the region, from regionPoints, each
     %                    listed once; with labels only, all their combinations.
     %                    Sample may have no rows when the condition leaves very
-    %                    little
+    %                    little. Its first rows alone cover the region too: a
+    %                    grid of more than 2000 rows is listed in random order,
+    %                    the same on every call
     %       IsUniform  - is Sample spread evenly over the region? See regionPoints
     %       toCoded    - handle: codes to coded settings
     %       toCodes    - handle: [CODES, INSIDE] = toCodes(CODED). INSIDE is false
@@ -91,6 +93,19 @@ end
 
 function region = coveringPoints(search, condition)
     % As regionPoints. With labels only, their combinations are the region.
+    [region, isDrawn] = gridOrSample(search, condition);
+    number = size(region.Sample, 1);
+    if ~isDrawn && number > 2000
+        % gapRun and startRuns take the first 2000 rows. In the order of a grid
+        % these would lack the last levels of the last factor.
+        stream = RandStream('mrg32k3a', 'Seed', 1400);
+        region.Sample = region.Sample(randperm(stream, number), :);
+    end
+end
+
+function [region, isDrawn] = gridOrSample(search, condition)
+    % ISDRAWN: Sample consists of random settings, not of a grid.
+    isDrawn = false;
     if all(search.Types == "categorical")
         [runs, ~, status] = patworks.doe.internal.candidateGrid(search, 3, true, 20000);
         if status == "ok"
@@ -101,6 +116,7 @@ function region = coveringPoints(search, condition)
         end
     end
     region = patworks.doe.internal.regionPoints(search, condition);
+    isDrawn = region.IsUniform;
 end
 
 function factors = levelFactors(schema, onlyLevels)

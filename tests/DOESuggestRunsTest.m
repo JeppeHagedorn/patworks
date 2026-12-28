@@ -404,6 +404,23 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             end
         end
 
+        function noGapRunBesideAFailedRunOnALine(testCase)
+            % The condition leaves a line; the only setting of the grid on it has
+            % failed. The last run is then searched like the others.
+            condition = @(t) abs(t.y - 0.2 - 0.6*t.x) < 1e-4;
+            x = [0.5; 0.1; 0.2; 0.3; 0.7; 0.8; 0.9];
+            suggest = @(gapRun) patworks.doe.suggestRuns( ...
+                patworks.doe.FactorSchema(["x", "y"], Bounds=[0 1; 0 1]), [NaN; 1; 2; 3; 3.5; 2; 1], ...
+                Runs=table(x, 0.2 + 0.6*x, VariableNames=["x", "y"]), ...
+                RunStates=["failed"; strings(6, 1)], ConstraintFcn=condition, ...
+                Goals="maximize", NumRuns=3, GapRun=gapRun);
+            next = suggest(true);
+            testCase.verifyEqual(height(next.Settings), 3);
+            testCase.verifyTrue(all(condition(next.Settings)));
+            testCase.verifyFalse(any(next.Details.Kind == "spread"));
+            testCase.verifyEqual(next.Settings, suggest(false).Settings);
+        end
+
         % --- Where runs may lie ---------------------------------------------
         function holdAndOnlyLevels(testCase)
             [plan, yield] = smallExperiment();
