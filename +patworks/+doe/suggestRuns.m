@@ -31,6 +31,10 @@ function next = suggestRuns(experiment, results, options)
     %                        VariableUnits of the table, or none)
     %       NumRuns        - runs per round, 0 to 20 (default 1). 0 only judges.
     %                        The first runs always come together
+    %       GapRun         - true (default): in a round of 3 or more runs the last
+    %                        one fills the largest gap between all runs, in case
+    %                        there is a second peak. Only with one response to
+    %                        maximize or minimize and no limits; see Notes
     %       IgnoreAdvice   - true to get NumRuns runs also when the status is
     %                        "wait" or "stop" (default false)
     %       MaxRuns        - all runs you can afford, with those made, waiting and
@@ -74,8 +78,9 @@ function next = suggestRuns(experiment, results, options)
     %                      "wait", "stop" and "budget". You may change it before
     %                      addRuns
     %       Details      - table per suggested run: Kind ("start", "refine" near
-    %                      the recommended setting, "explore" or "repeat"), Gain
-    %                      (expected improvement; see Notes), LimitChance, Reason
+    %                      the recommended setting, "explore", "repeat", or
+    %                      "spread" for the run in the largest gap), Gain (expected
+    %                      improvement; see Notes), LimitChance, Reason
     %       Predicted, Lower, Upper - runs by responses: prediction and range of
     %                      one new run; NaN for first runs
     %       Best         - the setting recommended now: struct with Setting,
@@ -134,11 +139,23 @@ function next = suggestRuns(experiment, results, options)
     %       0.95 in two rounds in a row, with results in between. It is given only
     %       where it was tested: one response to maximize or minimize, limits on at
     %       most one other, up to 6 factors, up to 3 with limits. It is a judgement
-    %       of the model and no proof. In simulations about 1 in 10 such stops was
-    %       wrong, nearly always because a second peak had been missed, and then by
-    %       a lot. With a gain below the scatter of one run the advice hardly ever
-    %       comes; then MaxRuns ends the work. Details.Gain ranks runs. It is no
-    %       rule for stopping. Always confirm Best with new runs.
+    %       of the model and no proof. In simulations with a gain of 10 % of the
+    %       range 5 to 10 of 100 such stops were wrong, and fewer than 5 of 100
+    %       when every round had a gap run. Nearly always a second peak had been
+    %       missed, and then the loss was large. With a gain below the scatter of
+    %       one run the advice hardly ever comes; then MaxRuns ends the work.
+    %       Details.Gain ranks runs. It is no rule for stopping. Always confirm Best
+    %       with new runs.
+    %
+    %       Gap run. The last run of a round of 3 or more is placed where it brings
+    %       the region closest to its nearest run (Kind "spread"). It follows no
+    %       result, so its Gain is often small; make it all the same. In simulations
+    %       (756 problems, rounds of 3) it made false stops rarer, 0.8 % (standard
+    %       error 0.4) against 5.4 % (1.2), and cost about one run more before
+    %       stopping. A narrow peak can still lie in a gap. Larger rounds have one
+    %       gap run too, which was not tested. With limits, a target, several goals,
+    %       or rounds of 1 or 2 runs there is none. You may change GapRun from round
+    %       to round.
     %
     %       Fewer results than 5, or one more than there are factors, are too few
     %       for a model. The first runs are max(6, 2p+2) for p factors, a mixture
@@ -221,6 +238,7 @@ function next = suggestRuns(experiment, results, options)
         options.ResponseUnits = []
         options.NumRuns (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, ...
             mustBeInRange(options.NumRuns, 0, 20)} = 1
+        options.GapRun (1,1) logical = true
         options.IgnoreAdvice (1,1) logical = false
         options.MaxRuns = []
         options.WorthwhileGain = []
@@ -348,6 +366,9 @@ function next = suggestRuns(experiment, results, options)
             used, Failed=failed);
         [confirmation, confirmed, confirmedSetting] = confirmationOf(record, y, names, goals, options);
     end
+    % The last run of a round fills the largest gap where that was tested.
+    canFillGap = isscalar(goals.Kind) && ismember(goals.Kind, ["maximize", "minimize"]) && ...
+        ~any(goals.Limited);
     facts = struct('GainIsGiven', stop.GainIsGiven, 'HasPlan', record.HasPlan, ...
         'History', {record.History}, 'ResultRounds', unique(record.RoundNumber(hasResult)).', ...
         'IsWaiting', isWaiting, 'LimitsMet', best.LimitsMet, 'Confirmed', confirmed, ...
@@ -397,7 +418,8 @@ function next = suggestRuns(experiment, results, options)
     [predicted, lower, upper] = deal(zeros(0, numResponses));
     if numNew > 0 && canSearch
         found = patworks.doe.internal.searchRuns(fits, settled, near, there, numNew, ...
-            Best=found.Coded, Failed=failed, Step=stepRuns, ProgressFcn=options.ProgressFcn);
+            Best=found.Coded, Failed=failed, Step=stepRuns, ...
+            GapRun=options.GapRun && canFillGap && numNew >= 3, ProgressFcn=options.ProgressFcn);
         settings = found.Settings;
         numEvaluated = numEvaluated + found.NumEvaluated;
         [predicted, lower, upper] = model.predict(settings, Interval="prediction", ...
@@ -425,6 +447,13 @@ function next = suggestRuns(experiment, results, options)
         facts.Check = check;
     end
     remarks = patworks.doe.internal.suggestionRemarks(facts);
+    gapRuns = "no";
+    if canFillGap && patworks.doe.internal.everyRoundHasGapRun(record.History, record.RunIDs(hasResult))
+        gapRuns = "every";
+    elseif canFillGap && room >= 3
+        gapRuns = "possible";
+        if ~options.GapRun, gapRuns = "off"; end
+    end
     facts = struct('Status', status, 'Stage', stage, 'NumNew', numNew, 'MaxRuns', maxRuns, ...
         'NumOld', numUsed, 'NumFailed', nnz(state == "failed"), ...
         'NumWithdrawn', nnz(state == "withdrawn"), 'NumSkipped', nnz(state == "skipped"), ...
@@ -434,7 +463,7 @@ function next = suggestRuns(experiment, results, options)
         'Remarks', remarks, 'Stop', stop, 'IsTrusted', isTrusted, 'Best', best, ...
         'Predicted', predicted(1:min(1, end), :), 'Gain', details.Gain(1:min(1, end)), ...
         'RunSD', NaN(1, numResponses), 'Confirmed', confirmed, 'Confirmation', confirmation, ...
-        'ConfirmedSetting', confirmedSetting);
+        'ConfirmedSetting', confirmedSetting, 'GapRuns', gapRuns);
     if ~isempty(check), facts.RunSD = check.RunSD.'; end
     [advice, remarks] = patworks.doe.internal.suggestionText(facts);
     if isempty(check), check = noCheck(); end
@@ -771,11 +800,16 @@ function texts = reasonsOf(found, goals, names, units, predicted, lower, upper)
     % One sentence per run: why this one, and what is expected there.
     k = find(ismember(goals.Kind, ["maximize", "minimize", "target"]), 1);
     if isempty(k), k = find(goals.Limited, 1); end
+    peak = "peak";
+    if goals.Kind(k) == "minimize", peak = "low point"; end
     texts = strings(numel(found.Kind), 1);
     for j = 1:numel(texts)
         switch found.Kind(j)
             case "repeat"
                 texts(j) = "Repeats a run: no other setting promises more.";
+            case "spread"
+                texts(j) = "Fills the largest gap between the runs so far, in case there is a second " + ...
+                    peak + ".";
             case "refine"
                 texts(j) = "Close to Best; differs most in " + found.Farthest(j) + ".";
             otherwise
