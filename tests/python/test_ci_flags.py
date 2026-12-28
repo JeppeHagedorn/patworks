@@ -4,6 +4,7 @@ Runs the script of the licence job in bash for every kind of trigger and
 compares the job outputs that select the test matrix and the seed sweep.
 Evaluates the conditions of the jobs that [gallery] starts.
 """
+import json
 import os
 from pathlib import Path
 import re
@@ -73,7 +74,8 @@ class CiFlagsTest(unittest.TestCase):
                     self.check(self.outputs("push", ref, message), profiles, sweep=sweep)
 
     def test_other_pushes_run_the_base_profile(self):
-        for message in ("", "Fix", "Use the statistics toolboxes", "Fix [package]", "Fix [gallery]"):
+        for message in ("", "Fix", "Use the statistics toolboxes", "Fix [package]", "Fix [gallery]",
+                        "Fix [gap-study]"):
             with self.subTest(message=message):
                 self.check(self.outputs("push", MAIN, message), BASE)
                 self.check(self.outputs("push", GUI, message), BASE, fast=True)
@@ -122,6 +124,28 @@ class CiFlagsTest(unittest.TestCase):
         for name, other in self.jobs.items():
             needs = other.get("needs", [])
             self.assertNotIn("suggest-runs", [needs] if isinstance(needs, str) else needs, name)
+
+    def test_gap_study_runs_only_when_asked_for(self):
+        self.assertTrue(self.starts("gap-study", "push", "Try it [gap-study]"))
+        self.assertFalse(self.starts("suggest-runs", "push", "Try it [gap-study]"))
+        for message in ("", "gap-study", "Fix [full-ci] [suggest-runs] [toolboxes]"):
+            self.assertFalse(self.starts("gap-study", "push", message))
+        self.assertFalse(self.starts("gap-study", "workflow_dispatch"))
+        self.assertFalse(self.starts("gap-study", "pull_request", "[gap-study]"))
+        self.assertFalse(self.starts("gap-study", "push", "[gap-study]", token="true"))
+        for name, other in self.jobs.items():
+            needs = other.get("needs", [])
+            self.assertNotIn("gap-study", [needs] if isinstance(needs, str) else needs, name)
+
+    def test_gap_study_makes_every_experiment_once(self):
+        data = json.loads((ROOT / "tools" / "benchmarkGapRunData.json").read_text(encoding="utf-8"))
+        surfaces = [(surface["Kind"], surface["Seed"]) for surface in data["Surfaces"]]
+        self.assertEqual(len(set(surfaces)), 96)
+        jobs = self.jobs["gap-study"]["strategy"]["matrix"]["include"]
+        self.assertLessEqual(len(jobs), 14)
+        planned = [(kind, int(seed)) for job in jobs
+                   for kind in job["kinds"].split(" ") for seed in job["seeds"].split(" ")]
+        self.assertEqual(sorted(planned), sorted(surfaces))
 
     def test_windows_gallery_is_four_jobs_that_nothing_waits_for(self):
         job = self.jobs["app-gallery-windows"]

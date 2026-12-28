@@ -404,6 +404,58 @@ jobs:
             Problems=kinds, NumRuns=3, GapRun=startsWith(part, "gap"), ExtraRuns=8*endsWith(part, "Long"));
             else, benchmarkSuggestRuns(Part="quality", Problems=part); end
 
+  # Is stopping safer with the gap run of patworks.doe.suggestRuns? Makes the
+  # 288 experiments of the simulation study with and without it
+  # (tools/benchmarkGapRun.m). A problem is run both ways in the same job. Runs
+  # for pushes whose head commit message contains [gap-study]. It gates nothing:
+  # read the lines SUGGESTRUNS in the logs.
+  gap-study:
+    needs: licence
+    if: >-
+      needs.licence.outputs.available == 'true' && needs.licence.outputs.token != 'true' &&
+      github.event_name == 'push' && contains(github.event.head_commit.message, '[gap-study]')
+    name: R2026b / ubuntu-24.04 / gap study ${{ matrix.kinds }}, seeds ${{ matrix.seeds }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # Kinds of surface, each named with its number of factors; 6 experiments
+        # per kind and seed. Estimated: 20 s per experiment with 2 factors, 30 s
+        # with 3, 35 s with 4, 45 s with 5 and 50 s with 6, so 35 to 45 minutes
+        # per job. Some runners are half as fast.
+        include:
+          - {kinds: two2 two3 quad3 skew3, seeds: 0 1 2 3}
+          - {kinds: two2 two3 quad3 skew3, seeds: 4 5 6 7}
+          - {kinds: plateau3 ridge3 cat3, seeds: 0 1 2 3}
+          - {kinds: plateau3 ridge3 cat3, seeds: 4 5 6 7}
+          - {kinds: quad2 quad4 skew4, seeds: 0 1 2 3}
+          - {kinds: quad2 quad4 skew4, seeds: 4 5 6 7}
+          - {kinds: two5, seeds: 0 1 2 3 4 5 6 7}
+          - {kinds: skew6, seeds: 0 1 2 3 4 5 6 7}
+    env:
+      PATWORKS_BENCHMARK_KINDS: ${{ matrix.kinds }}
+      PATWORKS_BENCHMARK_SEEDS: ${{ matrix.seeds }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Make the experiments with and without the gap run
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            patworks.setup;
+            addpath('tools');
+            benchmarkGapRun(Kinds=split(string(getenv('PATWORKS_BENCHMARK_KINDS'))).',
+            Seeds=str2double(split(string(getenv('PATWORKS_BENCHMARK_SEEDS'))).'));
+
   # Renders the help example of every patworks.plot function to a PNG for
   # docs/methods/plot-gallery.md. Runs on request (input gallery) and for
   # pushes whose head commit message contains [gallery]. The images are an

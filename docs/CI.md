@@ -172,6 +172,7 @@ written here. Flags can be combined.
 | `[seed-sweep]` | the `seed-sweep` job: `seedSweep(Offsets=0:19)`, as in the [weekly run](#weekly-robustness-run) | yes |
 | `[package]` | the `package` job | no |
 | `[suggest-runs]` | twelve `suggest-runs` jobs: the time of a call of `patworks.doe.suggestRuns`, 280 simulated experiments compared with the simulation study, and 800 with and without the gap run (`tools/benchmarkSuggestRuns.m`); read the lines `SUGGESTRUNS` in the logs | no |
+| `[gap-study]` | eight `gap-study` jobs: the 288 experiments of the simulation study on stopping, each with and without the gap run of `patworks.doe.suggestRuns` (`tools/benchmarkGapRun.m`, about 5 hours of machine time); read the lines `SUGGESTRUNS gapstudy` in the logs | no |
 | `[gallery]` | the `gallery` job (help examples of `patworks.plot`) and four `app-gallery-windows` jobs ([the app windows on Windows](#the-same-windows-on-windows)) | no |
 
 - Pull requests ignore every flag. Tags ignore the first four: a version tag
@@ -180,8 +181,8 @@ written here. Flags can be combined.
 - The coverage, `package` and `attach` jobs wait for every shard of every
   profile in the run. With `[toolboxes] [package]` the package is therefore
   built only after all 24 shard jobs pass, and an optional profile that fails
-  stops it. No job waits for the seed sweep or the `[gallery]` jobs, but the
-  run fails when one of them fails.
+  stops it. No job waits for the seed sweep, the `[gallery]` jobs or the
+  simulated experiments, but the run fails when one of them fails.
 - GitHub limits how many jobs run at once, so a `[toolboxes]` run takes
   longer than a default one. Use `[statistics]` when the change needs only
   the Statistics and Machine Learning Toolbox.
