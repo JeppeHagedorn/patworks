@@ -270,7 +270,7 @@ not launch competing sessions during release or performance work.
 
 ## Hosted CI
 
-See [CI.md](../docs/CI.md): R2026b on Windows and Ubuntu in three shards,
+See [CI.md](../docs/CI.md): R2026b on Windows and Ubuntu in four shards,
 optional toolbox profiles, and the `package` and `attach` jobs that build the
 `.mltbx` and attach it to a release. `seedSweep` reruns the tests tagged
 `Stochastic` with shifted data seeds and prints the failing check of each one

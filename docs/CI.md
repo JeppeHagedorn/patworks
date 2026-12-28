@@ -124,7 +124,7 @@ each profile has its own folder.
 ## Hosted matrix
 
 The workflow runs **R2026b on Windows 2022 and Ubuntu 24.04** with the
-base-path profile on every push and pull request, each split into three
+base-path profile on every push and pull request, each split into four
 test shards ([Shards](#shards)); a shard job may run for 120 minutes.
 Manual dispatch (`workflow_dispatch`) can add the latest stable release and
 the optional products; a push selects the products with a
@@ -132,10 +132,10 @@ the optional products; a push selects the products with a
 
 | Selected products | Flag of a push | Profiles per OS and release | Test jobs |
 | --- | --- | --- | --- |
-| Neither | none | base | 6 |
-| PCT | (dispatch only) | base, pct | 12 |
-| Statistics | `[statistics]` | base, statistics | 12 |
-| Both | `[toolboxes]` | base, pct, statistics, pct-statistics | 24 |
+| Neither | none | base | 8 |
+| PCT | (dispatch only) | base, pct | 16 |
+| Statistics | `[statistics]` | base, statistics | 16 |
+| Both | `[toolboxes]` | base, pct, statistics, pct-statistics | 32 |
 
 Optional-product profiles require their products to be callable and
 licensed, and are sharded like the base profile. Every shard runs its part
@@ -180,7 +180,7 @@ written here. Flags can be combined.
   tagged commit says.
 - The coverage, `package` and `attach` jobs wait for every shard of every
   profile in the run. With `[toolboxes] [package]` the package is therefore
-  built only after all 24 shard jobs pass, and an optional profile that fails
+  built only after all 32 shard jobs pass, and an optional profile that fails
   stops it. No job waits for the seed sweep, the `[gallery]` jobs or the
   simulated experiments, but the run fails when one of them fails.
 - GitHub limits how many jobs run at once, so a `[toolboxes]` run takes
