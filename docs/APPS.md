@@ -148,7 +148,7 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples | the sample table and limits, the CV, importance and Shapley results, the flags and a `patworks.Curation` proposal (never applied) |
 | `patworks.app.Predict` | Apply a fitted regression model to new data: axis check, T² and Q against the calibration limits, outside the calibration range, EWMA or CUSUM on the residuals; predictions over order or time, T² vs Q, RMSEP with references | the predictions with a reason per flag, the flags, the limits and the statistics |
 | `patworks.app.Experiment` | Plan an experiment: suggested type of plan and number of runs, where the runs are, how precisely the plan predicts, which effects it can detect, run sheet with the results | the plan, run sheet, suggestion, precision and power, the held plan and the results |
-| `patworks.app.ResponseSurface` | Analyse the results of an experiment: goals and limits, map of where they are met, best setting, terms and residuals, confirmation runs | one fitted model per response with its analysis, the setting with its prediction and range, the confirmation |
+| `patworks.app.ResponseSurface` | Analyse the results of an experiment: goals and limits, map of where they are met, best setting, terms and residuals, confirmation runs, which runs to make next and when to stop | one fitted model per response with its analysis, the setting with its prediction and range, the confirmation, the suggested runs |
 | `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state (Compare sets the recipe and model stages at once; Predict new data applies the model), keep what it hands back, show a Summary with the key figures, stale stages and the assembled script | the `patworks.app.WorkflowState` |
 
 RPD is the sample SD of the reference values divided by the RMSE of the
@@ -415,10 +415,10 @@ that opens this guide.
 | Delete | Remove the selected item |
 | Ctrl+C or Cmd+C | Copy as code |
 | F1 | Show or hide the help (its × button closes it) |
-| Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
-| 1, 2, 3 | Experiment: the pages Factors, Plan and Results. Response surface: Goals, Model and Confirm |
-| ← → | Experiment: one run fewer or more (optimal and Latin hypercube plans) |
-| R, T | Experiment: search the plan; show the next two factors in the first plot |
+| Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess, the search in Experiment, **Suggest runs** in Response surface). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
+| 1, 2, 3, 4 | Experiment: the pages Factors, Plan and Results. Response surface: Goals, Model, Confirm and Next runs |
+| ← → | Experiment: one run fewer or more (optimal and Latin hypercube plans). Response surface, page Next runs: the previous or next suggested run |
+| R, T | Experiment: search the plan; show the next two factors in the first plot. Response surface, page Next runs: R suggests runs |
 | V | VariableSelection: compare the runs by CV error or by their selection (heat map) |
 | H | Validation: hold this model as the baseline of Compare. Experiment: hold this plan to compare with |
 | F | Predict: mark the next flagged sample |
@@ -1210,6 +1210,8 @@ First use:
    the range that the model gives for a mean of that many runs, and with your
    limits. **Add these runs to the data** then makes them part of the experiment
    (see [Added runs](#added-runs)).
+6. **Next runs** (key 4). Not sure yet? Ask which runs to make next, or whether it
+   is time to stop (see [Next runs](#next-runs)).
 
 What it does not promise:
 
@@ -1229,10 +1231,11 @@ What it does not promise:
 
 `result(app)` holds `Models`, `ResponseNames`, `Analysis`, `Goals`, `Best` (`[]`
 without goals), `Region`, `Chance`, `Setting`, `SettingPrediction`,
-`Confirmation`, `Restore` and, once runs were added, `Plan` and `Results` with
-all runs. **Use model** hands it back. **Copy as code** writes a script that starts from your variables and makes `models`, `analysis`,
+`Confirmation`, `Next` (the suggested runs, `[]` without), `Restore` and, once
+runs were added, `Plan` and `Results` with all runs. **Use model** hands it back.
+**Copy as code** writes a script that starts from your variables and makes `models`, `analysis`,
 `limits`, `region`, `best`, `setting`, the prediction with its range and, when
-the window has them, `chance` and `confirmation`.
+the window has them, `chance`, `confirmation` and `next`.
 
 ```matlab
 app = patworks.app.ResponseSurface(Visible="off");   % the simulated example
@@ -1247,6 +1250,80 @@ startConfirmation(app, 3);             % Plan these runs
 setConfirmation(app, [87.4 1.02; 88.3 1.11; 87.9 1.06]);   % invented results
 r = commit(app);                       % Use model
 r.Confirmation
+close(app)
+```
+
+#### Next runs
+
+The page Next runs is for experiments that go on in small rounds: a few runs,
+their results, and the question what to do now. The bold sentence on top always
+answers it. The page asks `patworks.doe.suggestRuns`, with the goals and limits of
+the page Goals.
+
+1. **Suggest runs** (R). Choose how many runs a round has (3 at first) and press
+   the button. This takes from a few seconds to a minute; **Stop** or Esc ends it,
+   and nothing is changed then. Nothing is computed before you press the button,
+   also not when you open the page or add runs.
+2. **Read the answer.** The table lists the runs to make with the 95 % range that
+   is expected for the response shown. Select a run to read why it was chosen.
+   In a round of three or more with one goal and no limits, the last run fills
+   the largest gap between all runs (*fill gap*), in case there is a second peak.
+   It often looks poor. Make it all the same: it makes a wrong advice to stop
+   rarer. If your laboratory needs another setting, type it into the table.
+3. **Make the runs.** Type their results into the table, or press **Save sheet...**
+   and later **Read results...**. In the column State choose *failed* when nothing
+   usable came out, *withdrawn* when a result is doubtful and *skipped* when the
+   run will not be made. If the sheet names another setting, that one counts.
+4. **Add to the data.** All pages then use the new runs. Untick **This round is
+   another day** when they were made together with the last runs. A run without a
+   result stays in the plan as waiting; reading its sheet later fills it in.
+5. **Ask again**, until the answer is that stopping is reasonable, or until you
+   have made all the runs that you can afford. **Confirm the best setting** then
+   takes the recommended setting to the page Confirm.
+
+**A gain worth a run** is the smallest improvement that is worth more runs to you.
+There is advice to stop only when you type it, and then only when two rounds in a
+row leave little chance of such a gain. The grey number in the empty field is the
+scatter of one run: with a smaller gain the advice hardly ever comes. With several
+goals, for a target and in some other cases there is no advice to stop, because
+none has been tested; the text says so. The advice is a judgement of the model. A
+narrow second peak that no run came near can be missed.
+
+The curves on the left show one factor each, the others at the best setting found
+here, all with the same scale. The band is the range of one new run. The curves of
+a mixture change one part and keep the proportions of the others. **Progress of
+the best result** shows the results in the order made. Filled circles keep every
+limit; the line is the best run so far by all goals; the grey bars are the ranges
+that were expected before the runs were made.
+
+Good to know:
+
+- The page uses a smooth model of its own (`patworks.doe.GaussianProcessModel`).
+  Its best setting can differ from that of the page Goals. Under the title of the
+  curves stands how well it predicts runs that were left out, beside the quadratic
+  model. When the quadratic model does better, the advice says that the pages
+  Goals, Model and Confirm serve as well.
+- Confirmation runs planned with **Confirm the best setting** are compared with
+  this smooth model, and the verdict says so.
+- When you change a goal, the suggested runs stay, because you may be making them
+  already. The sentence on top turns amber and says that something has changed since
+  they were suggested.
+- The page does not start an experiment from nothing. For the first runs use
+  `suggestRuns` in a script, or plan them in Experiment.
+- To go on another day, keep `result(app).Restore`: it holds the suggested runs and
+  what was typed. Experiments with whole plots cannot be continued here.
+
+```matlab
+app = patworks.app.ResponseSurface(Visible="off");   % the simulated example
+setWorthRun(app, 1);                   % A gain worth a run: 1 % of yield
+suggestRuns(app, 1);                   % R; some seconds
+r = result(app);
+r.Next.Advice
+r.Next.Settings
+setNextResults(app, [88.9 1.21]);      % invented results
+addRuns(app);                          % Add to the data
+r = result(app);
+height(r.Results)                      % 18 runs
 close(app)
 ```
 

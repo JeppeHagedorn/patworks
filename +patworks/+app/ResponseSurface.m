@@ -3877,6 +3877,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 return
             end
             caution = "";
+            basis = "";
+            if ~isempty(smoothNames(confirm))
+                basis = " The ranges come from the smooth model of the page Next runs.";
+            end
             if confirm.SettingsDiffer
                 caution = "The sheet names another setting than the planned one; compared at the planned one. ";
             end
@@ -3904,7 +3908,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 byChance = round(100*(1 - obj.Confidence^nnz(judged)));
                 text = caution + strjoin(outside.', ", ") + verb + ": the model is off at this setting, or " + ...
                     "something changed since the experiment. By chance alone a mean lies outside in about " + ...
-                    byChance + " of 100 confirmations." + missed + " Add runs near this setting or refit.";
+                    byChance + " of 100 confirmations." + missed + " Add runs near this setting or refit." + basis;
                 return
             end
             if all(judged)
@@ -3922,10 +3926,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                         strjoin(result.Response(measured & ~judged).', ", ") + ".";
                 end
             end
-            text = caution + text + missed + " This holds for this setting only.";
-            if ~isempty(smoothNames(confirm))
-                text = text + " The ranges come from the smooth model of the page Next runs.";
-            end
+            text = caution + text + missed + " This holds for this setting only." + basis;
         end
 
         function text = knownRuns(obj, confirm)
@@ -4635,9 +4636,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             advice = "";
             answer = obj.answerOf(state);
             if ~isempty(answer)
-                [headline, rest] = firstSentence(answer.Advice);
-                parts = [obj.bestText(answer), rest, reshape(answer.Remarks, 1, [])];
-                advice = windowWords(strjoin(parts(parts ~= ""), string(newline) + newline));
+                [headline, rest] = whatToDo(windowWords(answer.Advice));
+                parts = [obj.bestText(answer), rest, windowWords(reshape(answer.Remarks, 1, []))];
+                advice = strjoin(parts(parts ~= ""), string(newline) + newline);
             end
             if obj.IsRunning
                 headline = obj.Status;
@@ -4666,10 +4667,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     "takes from a few seconds to a minute. Stop ends it.";
             elseif obj.isStale(state)
                 kind = "warning";
-                headline = "Your goals or data have changed since these runs were suggested. Suggest again, or " + ...
-                    "make these runs anyway.";
+                headline = "Goals, gain or data have changed since these runs were suggested. Suggest again, or " + ...
+                    "make them anyway.";
                 if nextRows(state) == 0
-                    headline = "Your goals or data have changed since this answer. Suggest again.";
+                    headline = "Goals, gain or data have changed since this answer. Suggest again.";
                 end
             end
         end
@@ -4685,13 +4686,17 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             parts = strings(1, 0);
             for k = find(~isnan(best.Lower))
                 r = find(obj.ResponseNames == names(k), 1);
-                parts(end+1) = names(k) + " " + shortNumber(best.Lower(k)) + " to " + ...
-                    obj.withUnit(best.Upper(k), r); %#ok<AGROW>
+                parts(end+1) = names(k) + " " + obj.spanText(best.Lower(k), best.Upper(k), r); %#ok<AGROW>
             end
             text = "Best setting now: " + obj.settingText(best.Setting) + ".";
             if ~isempty(parts)
                 text = text + " One new run there: " + strjoin(parts, ", ") + ".";
             end
+        end
+
+        function text = spanText(obj, low, high, r)
+            % "87.5 to 91.1 %", in as many digits as its width deserves.
+            text = patworks.doe.internal.valueText([low, high], high - low, obj.Units(r));
         end
 
         function text = nextNote(obj, state)
@@ -4723,11 +4728,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             parts = strings(1, 0);
             for r = find(~isnan(lower(k, :)) & ~ismember(obj.ResponseNames, said))
-                parts(end+1) = obj.ResponseNames(r) + " " + shortNumber(lower(k, r)) + " to " + ...
-                    obj.withUnit(upper(k, r), r); %#ok<AGROW>
+                parts(end+1) = obj.ResponseNames(r) + " " + obj.spanText(lower(k, r), upper(k, r), r); %#ok<AGROW>
             end
             if ~isempty(parts)
-                text = text + " Expected: " + strjoin(parts, ", ") + ".";
+                word = " Expected: ";
+                if ~isempty(said)
+                    word = " Also: ";
+                end
+                text = text + word + strjoin(parts, ", ") + ".";
             end
             chance = answer.Details.LimitChance(k);
             if ~isChanged && ~isMoved && ~isnan(chance) && any(isfinite(answer.Question.Limits), 'all')
@@ -4987,10 +4995,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 T.styleAxes(ax, "scatter");
                 ax.Tag = "Curve:" + schema.Names(f);
                 ax.TickLabelInterpreter = 'none';
-                ax.ButtonDownFcn = @(~, ~) obj.onOwnPlotPress(ax);
+                % No toolbar of MATLAB: its button would lie on the name of the
+                % axis above, and there is nothing to zoom into.
+                setappdata(ax, 'PATworksPromptShown', true);
                 ax.FontSize = T.points(T.StatusFontSize);
                 set(ax.XLabel, 'Interpreter', 'none', 'String', factorLabel(schema, f), ...
                     'FontSize', T.points(T.StatusFontSize));
+                if numColumns == 2 && mod(f, 2) == 0
+                    ax.YTickLabel = {};          % the same scale as its neighbour
+                end
                 curves(f) = ax;
                 graphics(f) = curveGraphics(ax); %#ok<AGROW> a few plots
                 patworks.app.internal.nativeNavigation(ax);
@@ -6084,6 +6097,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             name = obj.ResponseNames(r);
             k = [];
             text = "The curves come with the suggestion";
+            if obj.roundsReason() ~= ""
+                text = "No runs can be suggested here";
+            end
             if ~isempty(answer)
                 k = find(answer.Question.ResponseNames == name, 1);
                 if isempty(k)
@@ -6096,13 +6112,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.SelectedRun = min(max(obj.SelectedRun, 1), max(nextRows(state), 1));
             key = "none|" + text;
             if ~isempty(k)
-                key = strjoin([state.Next.Key, string(r), string(obj.SelectedRun), settingsKey(state.Next.Made)], "|");
+                key = strjoin([state.Next.Key, string(r), string(obj.SelectedRun), numberKey(state.Limits), ...
+                    settingsKey(state.Next.Made)], "|");
             end
             if key == obj.Drawn.Curves
                 return
             end
             obj.Drawn.Curves = key;
-            T = patworks.app.internal.AppTheme;
             axesList = obj.Axes.Curves;
             graphics = obj.Graphics.Curves;
             number = numel(axesList);
@@ -6163,8 +6179,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     if isempty(pairs)
                         set(g.Band, 'Visible', 'off');
                     else
-                        set(g.Band, 'Faces', [pairs, pairs + 1, pairs + 1 + count, pairs + count], ...
-                            'Vertices', [x{f}, low; x{f}, high]);
+                        set(g.Band, 'Vertices', [x{f}, low; x{f}, high], ...
+                            'Faces', [pairs, pairs + 1, pairs + 1 + count, pairs + count]);
                     end
                     set(g.Mean, 'XData', x{f}, 'YData', middle, 'LineStyle', '-', 'Marker', 'none');
                     bounds = schema.Bounds(f, :);
@@ -6362,7 +6378,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                         end
                     end
                     if ~isnan(lower(k, r))
-                        cells{k, numFactors + 2} = char(shortNumber(lower(k, r)) + " to " + shortNumber(upper(k, r)));
+                        cells{k, numFactors + 2} = char(patworks.doe.internal.valueText( ...
+                            [lower(k, r), upper(k, r)], upper(k, r) - lower(k, r), ""));
                     end
                     for j = 1:numResponses
                         cells{k, numFactors + 2 + j} = char(limitText(next.Values(k, j)));
@@ -6879,24 +6896,29 @@ function plainButton(button)
     set(button, 'BackgroundColor', T.Background, 'FontColor', T.Text, 'FontWeight', 'normal');
 end
 
-function [first, rest] = firstSentence(text)
-    % A sentence ends at a point and a space: a number has no space there.
-    parts = split(text, ". ");
-    first = parts(1);
-    rest = "";
-    if numel(parts) > 1
-        first = first + ".";
-        rest = strjoin(parts(2:end), ". ");
+function [headline, rest] = whatToDo(advice)
+    % The sentence that says what to do, for the top of the page, and the rest.
+    % It is the first one; when that is a warning, the one with the runs to make
+    % comes after it. A sentence ends at a point and a space: a number has no
+    % space there.
+    sentences = split(advice, ". ").';
+    sentences(1:end-1) = sentences(1:end-1) + ".";
+    taken = 1;
+    if ~startsWith(sentences(1), "Make ")
+        taken = [1, find(startsWith(sentences, ["Make ", "Then make "]), 1)];
     end
+    headline = strjoin(sentences(taken), " ");
+    sentences(taken) = [];
+    rest = strjoin(sentences, " ");
 end
 
 function text = windowWords(text)
     % The advice of patworks.doe.suggestRuns for somebody who sees buttons.
-    text = replace(text, ["set WorthwhileGain:", " and compare them with confirmRuns", ...
+    text = replace(text, ["set WorthwhileGain:", ", and compare them with confirmRuns", ...
         " If you want more runs before that, set IgnoreAdvice=true.", ...
-        "fitResponseSurface, findBestSetting, confirmRuns."], ...
-        ["fill in ""A gain worth a run"":", " (Confirm the best setting)", "", ...
-        "the pages Goals, Model and Confirm."]);
+        "fitResponseSurface, findBestSetting, confirmRuns.", ": addRuns takes a table"], ...
+        ["fill in ""A gain worth a run"":", " (button Confirm the best setting)", "", ...
+        "the pages Goals, Model and Confirm.", ": patworks.doe.addRuns in a script takes a table"]);
 end
 
 function word = kindWord(kind)

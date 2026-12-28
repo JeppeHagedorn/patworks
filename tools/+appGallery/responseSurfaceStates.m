@@ -33,6 +33,36 @@ function states = responseSurfaceStates()
         appGallery.entry("surface-added-runs", ...
             "The Model page after three confirmation runs were added to the data: 17 + 3 runs in the first line of the side bar, 20 of 20 runs in the statistics, the box Account for groups of runs (not ticked), and a note that starts with Caution and says that the added runs were made on another day, which this model does not allow for.", ...
             "app", @noData, @(~, position) addedState(position))
+        appGallery.entry("surface-next-ready", ...
+            "The page Next runs before anything is asked: one bold sentence on top that says to press Suggest runs, the coloured button Suggest runs, the goals in words, the hint of the scatter in grey in A gain worth a run, a prompt in place of the curves, the progress of the 17 yields with filled and hollow circles, the step line of the best run and the coral limit, and an empty table.", ...
+            "app", @noData, @(~, position) nextReadyState(position))
+        appGallery.entry("surface-next", ...
+            "Three suggested runs for the simulated example: the first sentence of the advice in bold on top; three curves of the yield below each other, one per factor, with the same scale up, a light band as the range of a new run, a vertical line and a ring at the best setting, squares for the suggested runs and the selected one filled; the info lines give the error of left-out runs beside that of the quadratic model; the table with IDs 18 to 20, expected ranges, empty results, waiting and why; two lines of reason under it. The advice in the side bar says that the pages Goals, Model and Confirm serve as well.", ...
+            "app", @noData, @(~, position) nextState(position))
+        appGallery.entry("surface-next-gap", ...
+            "A made-up coffee brewing with a taste score, which a quadratic model does not describe: three suggested runs, of which the last fills the largest gap (fill gap in the table, its row marked, the reason under the table); the curves are not parabolas and the info lines give a large error for the quadratic model; 0.2 as the gain worth a run.", ...
+            "app", @coffeeData, @(data, position) nextGapState(position, data))
+        appGallery.entry("surface-next-results", ...
+            "The same with results typed for two runs and the state failed for the third: Add to the data is coloured, Suggest again is grey, the sentence on top says to add the results.", ...
+            "app", @coffeeData, @(data, position) nextResultsState(position, data))
+        appGallery.entry("surface-next-added", ...
+            "After these runs were added: 14 + 3 runs, the prompt in place of the curves, the progress with a dashed line before the new round and grey bars for the ranges that were expected before, no runs in the table, Suggest runs coloured.", ...
+            "app", @coffeeData, @(data, position) nextAddedState(position, data))
+        appGallery.entry("surface-next-stale", ...
+            "A limit was set after one run was suggested: the sentence on top is amber and says that goals, gain or data have changed, Suggest again is coloured, Confirm the best setting is grey, and the run is still in the table.", ...
+            "app", @coffeeData, @(data, position) nextStaleState(position, data))
+        appGallery.entry("surface-next-stop", ...
+            "Advice to stop after two rounds of one run, with a gain of 25 percentage points that nothing can reach: Stopping is reasonable on top, no runs in the table, the curves through the best setting without squares, and Confirm the best setting can be pressed.", ...
+            "app", @noData, @(~, position) nextStopState(position))
+        appGallery.entry("surface-next-8-factors", ...
+            "Eight factors, one a category: eight small curves in two columns with every axis name readable, dots with bars for the two solvents, and a table that scrolls sideways.", ...
+            "app", @eightFactorData, @(data, position) nextManyState(position, data))
+        appGallery.entry("surface-next-ternary", ...
+            "The mixture of three solvents: a curve for each part, along which the other two keep their proportions.", ...
+            "app", @mixtureData, @(data, position) nextMixtureState(position, data))
+        appGallery.entry("surface-next-unavailable", ...
+            "An experiment with whole plots: the sentence on top says in two lines why no runs can be suggested, Suggest runs is grey, and the progress is shown.", ...
+            "app", @splitPlotData, @(data, position) nextUnavailableState(position, data))
         appGallery.entry("surface-split-plot", ...
             "Eight groups of four runs (a factor that was hard to change): the info line of measured against predicted gives the scatter between groups and between runs, the range of a new run is for a run in a new group, and the ring at the best setting in the top right corner is whole and clear of the plot's button.", ...
             "app", @splitPlotData, @(data, position) openSurface(position, data.Schema, data.Runs, data.Y, ...
@@ -84,6 +114,73 @@ function app = addedState(position)
     showPage(app, "model");
 end
 
+function app = nextReadyState(position)
+    app = openSurface(position);
+    showPage(app, "next");
+end
+
+function app = nextState(position)
+    app = openSurface(position);
+    suggestRuns(app, 3);
+end
+
+function app = openCoffee(position, data)
+    app = openSurface(position, data.Schema, data.Runs, data.Taste, ResponseNames="Taste", Goals="maximize");
+end
+
+function app = nextGapState(position, data)
+    app = openCoffee(position, data);
+    setWorthRun(app, 0.2);
+    suggestRuns(app, 3);
+    selectRun(app, 3);
+end
+
+function app = nextResultsState(position, data)
+    app = openCoffee(position, data);
+    suggestRuns(app, 3);
+    setNextResults(app, [4.2; 3.9; NaN], States=["" "" "failed"]);
+end
+
+function app = nextAddedState(position, data)
+    app = openCoffee(position, data);
+    suggestRuns(app, 3);
+    setNextResults(app, [4.2; 3.9; 1.2]);
+    addRuns(app);
+end
+
+function app = nextStaleState(position, data)
+    app = openCoffee(position, data);
+    suggestRuns(app, 1);
+    setGoal(app, "Taste", Limits=[3 Inf]);
+end
+
+function app = nextStopState(position)
+    app = openSurface(position);
+    setWorthRun(app, 25);
+    suggestRuns(app, 1);
+    next = result(app).Next;
+    setNextResults(app, round(next.Predicted, 1));
+    addRuns(app);
+    suggestRuns(app, 1);
+end
+
+function app = nextManyState(position, data)
+    app = openSurface(position, data.Schema, data.Runs, data.Y, ResponseNames="Conversion", ...
+        ResponseUnits="%", Goals="maximize", Model="linear");
+    suggestRuns(app, 1);
+end
+
+function app = nextMixtureState(position, data)
+    app = openSurface(position, data.Schema, data.Runs, data.Y(:, 1), ResponseNames="Solubility", Goals="maximize");
+    suggestRuns(app, 1);
+end
+
+function app = nextUnavailableState(position, data)
+    app = openSurface(position, data.Schema, data.Runs, data.Y, WholePlots=data.WholePlots, ...
+        ResponseNames="Strength", Goals="maximize");
+    showPage(app, "next");
+end
+
 function data = noData()
     data = [];
 end
@@ -116,6 +213,48 @@ function data = mixtureData()
     solubility = parts*[2; 12; 9] + 14*parts(:, 1).*parts(:, 2) + 6*parts(:, 2).*parts(:, 3) + noise;
     cost = parts*[1; 8; 6] + 0.1*noise;
     data.Y = [solubility cost];
+end
+
+function data = coffeeData()
+    % Taste scores of a made-up coffee brewing (examples/+demoSupport/
+    % tastingProcess.m, which is not on the path here): NOTHING WAS MEASURED.
+    % Fourteen settings spread over the region, with scatter.
+    values = [ ...
+        86 3.5  380 1.7
+        88 5.5  500 1.3
+        87 2.0  820 0.7
+        94 7.5  920 1.0
+        90 7.0  720 1.4
+        85 5.0 1080 2.5
+        92 2.5  660 4.2
+        90 4.5 1000 4.3
+        83 6.5  540 1.4
+        83 6.0  800 2.4
+        96 4.0  880 4.1
+        98 3.0  460 1.3
+        95 5.0  640 1.7
+        92 7.5  340 1.5];
+    names = ["Temperature" "Time" "Grind"];
+    data = struct();
+    data.Schema = patworks.doe.FactorSchema(names, Bounds=[82 98; 2 8; 300 1100], Units=["degC" "min" "um"]);
+    data.Runs = array2table(values(:, 1:3), VariableNames=names);
+    data.Taste = values(:, 4);
+end
+
+function data = eightFactorData()
+    % Sixteen settings of seven factors and a solvent, spread evenly.
+    names = ["Temperature" "Time" "StirringSpeed" "CatalystLoad" "Pressure" "pH" "FeedRatio" "Solvent"];
+    bounds = [40 80; 10 60; 200 800; 0.5 5; 1 10; 5 8; 1 3; NaN NaN];
+    data = struct();
+    data.Schema = patworks.doe.FactorSchema(names, Types=[repmat("continuous", 1, 7), "categorical"], ...
+        Bounds=bounds, Levels=[repmat({[]}, 1, 7), {["Ethanol" "Toluene"]}], ...
+        Units=["degC" "min" "rpm" "mol%" "bar" "" "" ""]);
+    share = mod((1:16).'*sqrt([2 3 5 7 11 13 17]), 1);
+    values = round(bounds(1:7, 1).' + share.*diff(bounds(1:7, :), 1, 2).', 1);
+    data.Runs = array2table(values, VariableNames=names(1:7));
+    data.Runs.Solvent = repmat(["Ethanol"; "Toluene"], 8, 1);
+    data.Y = round(55 + 12*share(:, 1) + 8*share(:, 2) - 20*(share(:, 4) - 0.6).^2 + 5*share(:, 6) + ...
+        3*repmat([1; -1], 8, 1) + 0.5*sin(5*(1:16).'), 1);
 end
 
 function data = saturatedData()

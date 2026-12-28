@@ -1114,7 +1114,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             cells = control(app, 'NextTable').Data;
             testCase.verifyEqual(string(cells(:, 1)), "RUN-0000" + (10:12).');
             testCase.verifyEqual(string(cells(3, end-1:end)), ["waiting" "fill gap"]);
-            testCase.verifyTrue(startsWith(direct.Advice, string(headline.Text)), 'The first sentence.');
+            testCase.verifySubstring(string(headline.Text), "Make these 3 runs, then add their results.");
             advice = strjoin(string(control(app, 'Advice').Value), " ");
             testCase.verifySubstring(advice, "Best setting now: Temperature ");
             testCase.verifySubstring(advice, "fill in ""A gain worth a run""");
@@ -1264,13 +1264,14 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             app.suggestRuns(1);
             next = app.result().Next;
             testCase.assertEqual(next.Status, "stop", next.Advice);
-            testCase.verifyEqual(string(control(app, 'NextHeadline').Text), "Stopping is reasonable.");
+            testCase.verifyTrue(startsWith(string(control(app, 'NextHeadline').Text), ...
+                "Stopping is reasonable. Make 3 new runs at Best"), string(control(app, 'NextHeadline').Text));
             testCase.verifyEqual(string(control(app, 'AddNextRuns').Enable), "off");
 
             % Confirm compares with the model that recommended the setting.
             press(control(app, 'ConfirmBest'));
             testCase.verifyEqual(app.Page, "confirm");
-            testCase.verifyEqual(app.Setting, next.Best.Setting);
+            testCase.verifyEqual(app.Setting{1, :}, next.Best.Setting{1, :});
             values = next.Best.Predicted + [0.1; -0.1; 0];
             app.setConfirmation(values);
             r = app.result();
@@ -1737,7 +1738,8 @@ function [out, allPlan, allResults, next] = runScript(code, inputs)
     factors = inputs.factors; %#ok<NASGU>
     runs = inputs.runs; %#ok<NASGU>
     y = inputs.y; %#ok<NASGU>
-    [models, analysis, best, region, chance, setting, predicted, lower, upper, confirmation, allPlan, allResults, next] = deal([]);
+    [models, analysis, best, region, chance, setting, predicted, lower, upper, confirmation] = deal([]);
+    [allPlan, allResults, next] = deal([]);
     state = warning('off', 'patworks:doe:ZeroVarianceComponent');
     restore = onCleanup(@() warning(state)); %#ok<NASGU>
     eval(code);
