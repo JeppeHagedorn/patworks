@@ -8,8 +8,7 @@ function probeLegend()
     end
     states = appGallery.responseSurfaceStates();
     data = states([states.Name] == "surface-next-added").Data();
-    names = ["none" "settle" "remake" "remakeAfterDraw" "columns" "columnsDrawn" "fontDrawn" "locationDrawn" ...
-        "tileDrawn" "auto" "tokenDrawn" "vertical" "fresh"];
+    names = ["none" "settle"];
     for name = names
         try
             app = patworks.app.ResponseSurface(data.Schema, data.Runs, data.Taste, ResponseNames="Taste", ...
@@ -37,12 +36,22 @@ function probeLegend()
         end
         delete(findall(groot, 'Type', 'figure'));
     end
+    others = ["surface-next-stop" "surface-next-stale" "surface-goals" "surface-ternary" "surface-confirm" "surface-next-gap"];
+    for name = others
+        state = states([states.Name] == name);
+        app = state.Build(state.Data(), [80 60 1280 800]); %#ok<NASGU>
+        fig = findall(groot, 'Type', 'figure');
+        exportapp(fig, fullfile(folder, name + ".png"));
+        tell(name, "exported", findall(fig, 'Type', 'legend', 'Visible', 'on'));
+        delete(findall(groot, 'Type', 'figure'));
+    end
     plain(folder);
 end
 
 function plain(folder)
-    % The same without the window: a panel, a tiled layout, a legend.
-    for kind = ["inplace" "remake" "remakeDrawn" "once"]
+    long = {'Run', 'Best so far', 'Range expected before', 'New round'};
+    short = {'Run', 'Best so far', 'Range', 'New'};
+    for kind = ["once" "same" "sameToggle" "sameRead" "more" "moreToggle" "moreRead" "moreReadDrawn" "fewer" "fewerRead"]
         fig = uifigure('Visible', 'off', 'Position', [50 50 600 450]);
         grid = uigridlayout(fig, [1 1]);
         layout = tiledlayout(uipanel(grid, 'BorderType', 'none'), 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
@@ -52,27 +61,34 @@ function plain(folder)
         for k = 1:4
             lines(k) = plot(ax, 1:3, k + (1:3));
         end
-        labels = {'Run', 'Best so far', 'Range expected before', 'New round'};
-        if kind ~= "once"
-            lgd = newLegend(ax, lines(1:2), labels(1:2));
-            drawnow;
-            exportapp(fig, fullfile(folder, "plain-" + kind + "-two.png"));
-        end
-        switch kind
-            case "inplace"
-                lgd.PlotChildren = lines;
-                lgd.String = labels;
-            case "remake"
-                delete(lgd);
-                lgd = newLegend(ax, lines, labels);
-            case "remakeDrawn"
-                delete(lgd);
-                drawnow;
-                lgd = newLegend(ax, lines, labels);
-            otherwise
-                lgd = newLegend(ax, lines, labels);
+        if kind == "once"
+            lgd = newLegend(ax, lines, long);
+        elseif startsWith(kind, "same")
+            lgd = newLegend(ax, lines, short);
+        elseif startsWith(kind, "more")
+            lgd = newLegend(ax, lines(1:2), long(1:2));
+        else
+            lgd = newLegend(ax, lines, long);
         end
         drawnow;
+        exportapp(fig, fullfile(folder, "plain-" + kind + "-before.png"));
+        if startsWith(kind, "fewer")
+            lgd.PlotChildren = lines(1:2);
+            lgd.String = short(1:2);
+        elseif kind ~= "once"
+            lgd.PlotChildren = lines;
+            lgd.String = long;
+        end
+        if contains(kind, "Read")
+            lgd.Position;
+        end
+        if contains(kind, "Toggle") || contains(kind, "Read")
+            lgd.NumColumns = 3;
+            lgd.NumColumns = 2;
+        end
+        if endsWith(kind, "Drawn")
+            drawnow;
+        end
         exportapp(fig, fullfile(folder, "plain-" + kind + ".png"));
         tell("plain " + kind, "exported", lgd);
         delete(fig);
