@@ -251,6 +251,13 @@
       ]
     },
     {
+      "id": "nextRuns",
+      "prompt": "I can make three runs a day with two factors. Suggest which run to make next from the results so far, and tell me when to stop.",
+      "modules": [
+        "experiments"
+      ]
+    },
+    {
       "id": "reportRPD",
       "prompt": "Report RMSEP and RPD of my PLS calibration on the test set, and say which RPD denominator it uses.",
       "modules": [

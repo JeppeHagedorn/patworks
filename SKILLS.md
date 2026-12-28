@@ -23,6 +23,7 @@ Keep private data local: a field list, the dimensions and the split policy are u
 | Join assay values to spectra | [import-files](skills/patworks-matlab/references/import-files.md) | matches sample IDs when the order differs |
 | Export a model to Python or Java | [exporting](skills/patworks-matlab/references/exporting.md) and the [guide](docs/HANDOFF_EXPANSION.md#export-a-fitted-model-to-python-or-java) | exports the fitted pipeline, not the last step; gaps go through a leading imputer; embedding training rows is a deliberate choice |
 | Plan an experiment and confirm the best setting | [experiments](skills/patworks-matlab/references/experiments.md) and the [guide](docs/DOE.md) | states the assumed scatter before the runs; a predicted best setting is checked with new runs |
+| Choose the next runs from the results so far | [experiments](skills/patworks-matlab/references/experiments.md) and the [guide](docs/DOE.md#which-run-next) | asks first whether a plan would do; joins the sheets of all rounds; never calls the setting an optimum |
 | Inspect unusual samples | [diagnostics](skills/patworks-matlab/references/diagnostics.md) | keeps flagged rows visible for review |
 
 ## Quick Routing by Task
@@ -39,6 +40,7 @@ Keep private data local: a field list, the dimensions and the split policy are u
 | **Process monitoring, drift & reference-run replay** | `BatchMonitor`, `ResidualControlChart`, `kernelTwoSampleTest`, `movingBlockSD`, `variogram`, `replayReferenceRun`, `traceRunPrediction` · [Monitoring](docs/MONITORING.md) |
 | **Export a fitted model to standalone Python or Java** | `patworks.io.exportModel`, `patworks.io.exportBundle` (verifiers; `assess` with T², Q and leverage flags, `LimitMethod`; `AllowTrainingData`, `AllowNonconvergedEM`) · [Handoff](docs/HANDOFF_EXPANSION.md#export-a-fitted-model-to-python-or-java) |
 | **Apply a model to new data; compare recipes in a window** | `patworks.app.Predict`, `openPredict` and `importData` of `patworks.app.Workbench`, `patworks.app.Compare` · [Apps](docs/APPS.md) |
+| **Choose the next runs round by round, and when to stop** | `suggestRuns`, `addRuns`, `joinResults`, `GaussianProcessModel`, `demoNextRuns`, `experimentalOptimization` (lesson) · [Which run next?](docs/DOE.md#which-run-next) |
 | **Plan an experiment and find the best setting in windows** | `patworks.app.Experiment`, `patworks.app.ResponseSurface` · [Apps](docs/APPS.md#experiment) · [DoE](docs/DOE.md) |
 | **Report RPD with its denominator** | `patworks.metrics.rpd` (SD/RMSE by default, `Denominator="sep"` for SD/SEP), `regressionStatistics`; SD/RMSE in the Model, Compare, Validation and Predict windows and the Workbench Summary · [Validation](docs/VALIDATION.md) |
 | **Check which PATworks copy MATLAB uses** | `patworks.doctor` · [Installation](docs/INSTALLATION.md) |
