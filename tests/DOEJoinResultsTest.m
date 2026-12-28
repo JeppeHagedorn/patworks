@@ -560,6 +560,13 @@ classdef DOEJoinResultsTest < matlab.unittest.TestCase
             [~, ~, joined] = testCase.verifyWarning(@() patworks.doe.joinResults(plan, {first, before}, ...
                 Conflicts="last"), 'patworks:doe:SettingsDiffer');
             testCase.verifyEqual(joined.MadeRuns.Temperature, planned);
+            % In a short row a setting that the plan knows is no split number.
+            file = testCase.write("short.csv", ["RunID,Temperature,Yield,Impurity"; "RUN-000002,57,82"]);
+            testCase.verifyError(@() patworks.doe.joinResults(plan, file), 'patworks:doe:ResultColumns');
+            [results, ~, joined] = testCase.verifyWarning(@() patworks.doe.joinResults(known, file), ...
+                'patworks:doe:SettingsDiffer');
+            testCase.verifyEqual(results.Yield(2), 82);
+            testCase.verifyEqual(joined.MadeRuns.Temperature, used);
             % A result withdrawn later: "made" in the other sheet is only a copy.
             after.Yield(1:4) = NaN;
             first.State(3) = "withdrawn";

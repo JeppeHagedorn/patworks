@@ -261,7 +261,8 @@ function part = readPart(sheet, plan, planned, responses, automatic)
     [settings, pointSeen, commaSeen] = compareSettings(sheet, plan, run, ...
         find(ismember(names, plan.Schema.Names)));
     isNote = isColumn(names, "Note", plan.Schema);
-    checkShortRows(sheet, ids, any(settings.Changed, 2), find(isResult | isNote), isNote);
+    isSurprise = any(settings.Changed & ~settings.Repeats, 2);
+    checkShortRows(sheet, ids, isSurprise, find(isResult | isNote), isNote);
 
     [present, columns] = ismember(responses, names);
     [values, mark] = readValues(sheet, columns(present), ids, pointSeen, commaSeen, automatic);
