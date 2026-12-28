@@ -21,7 +21,7 @@ function [check, doubtful] = modelCheck(model, runIDs)
     %
     %   [CHECK, DOUBTFUL] = modelCheck(...) also returns a table of the runs that
     %   may be wrong: per response the one with the largest error, if that is
-    %   above 3. It has the variables Response, Row (row of the run in MODEL),
+    %   above 3. It has the variables Response, RunRow (row of the run in MODEL),
     %   RunID, Value (its result), and Lower and Upper: where 95 % of such
     %   results would lie by the other runs. Nothing is left out of the model.
     %
