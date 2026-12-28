@@ -75,9 +75,9 @@ classdef GaussianProcessModel
     %       Blocks. A shift is the same for all settings of its block. With a
     %       single block it cannot be estimated, and no range contains it.
     %       What it does not promise. With few and noisy runs the ranges are
-    %       somewhat too narrow: in simulations a range of 95 % held the true
-    %       mean in 86 to 92 % of the cases. The scatter is taken to be the same
-    %       everywhere. Simulated were 2 to 6 factors, 5 to 36 runs and one
+    %       somewhat too narrow: in simulations a range of 95 % held the result
+    %       of a new run in 86 to 92 % of the cases. The scatter is taken to be
+    %       the same everywhere. Simulated were 2 to 6 factors, 5 to 36 runs and one
     %       category with three labels; more is allowed but not tested. The
     %       model is no evidence for a design space, and designSpaceMC does not
     %       take it.

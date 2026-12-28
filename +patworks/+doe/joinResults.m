@@ -59,7 +59,7 @@ function [results, info, plan] = joinResults(plan, source, options)
     %       must not be used. Leave it empty for a run that is still to be made
     %       or that went well. Capitals make no difference:
     %       failed    - the run was made, but nothing usable came out
-    %       withdrawn - there is a result, but it is doubtful
+    %       withdrawn - there is a result, but it is known to be wrong
     %       skipped   - the run was not made and will not be, or its result was
     %                   lost for a reason that has nothing to do with the setting
     %       The results of such a run are NaN, also when numbers are there. A

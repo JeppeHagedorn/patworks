@@ -137,13 +137,16 @@ function next = suggestRuns(experiment, results, options)
     %
     %       When to stop. "stop" needs a WorthwhileGain and a Chance of at least
     %       0.95 in two rounds in a row, with results in between. It is given only
-    %       where it was tested: one response to maximize or minimize, limits on at
-    %       most one other, up to 6 factors, up to 3 with limits. It is a judgement
-    %       of the model and no proof. In simulations with a gain of 10 % of the
-    %       range 5 to 10 of 100 such stops were wrong, and fewer than 5 of 100
-    %       when every round had a gap run. Nearly always a second peak had been
-    %       missed, and then the loss was large. With a gain below the scatter of
-    %       one run the advice hardly ever comes; then MaxRuns ends the work.
+    %       for kinds of question that were tested: one response to maximize or
+    %       minimize, limits on at most one other, up to 6 factors, up to 3 with
+    %       limits. It is a judgement of the model and no proof. In simulations
+    %       without limits and with a gain of 10 % of the range 5 to 10 of 100 such
+    %       stops were wrong (one run at a time, or rounds of 3), and fewer than 5
+    %       of 100 when every round of 3 had a gap run. Nearly always a second peak
+    %       had been missed, and then the loss was large. With a limit, rounds of
+    %       several runs and shifts between days were not tested. With a gain below
+    %       the scatter of one run the advice hardly ever comes; then MaxRuns ends
+    %       the work.
     %       Details.Gain ranks runs. It is no rule for stopping. Always confirm Best
     %       with new runs.
     %

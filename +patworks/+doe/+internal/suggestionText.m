@@ -237,16 +237,20 @@ function text = stopText(facts)
     end
     sentence = chanceText(facts, false);
     text = text + extractBefore(sentence, strlength(sentence)) + "; the round before it was " + percent(facts.Stop.Previous) + ...
-        ". This is a judgement of the model, not a proof. " + falseStops(facts.GapRuns, peak) + ...
-        " If a second " + peak + " is plausible, make a few runs far from Best before " + ...
-        "the 3 new runs: addRuns takes a table with your own settings.";
+        ". This is a judgement of the model, not a proof. " + falseStops(facts, peak) + ...
+        " If a second " + peak + " is plausible, runs of your own in the largest gaps can look " + ...
+        "for it, but they do not rule it out.";
 end
 
-function text = falseStops(gapRuns, peak)
+function text = falseStops(facts, peak)
     % How often such advice was wrong in simulations, and what makes it rarer.
+    % With a limit only single runs without shifts between days were simulated.
+    gapRuns = facts.GapRuns;
     number = "5 to 10";
     if gapRuns == "every", number = "fewer than 5"; end
-    text = "In simulations " + number + " of 100 such stops were wrong, nearly always because a " + ...
+    simulations = "In simulations ";
+    if any(facts.Goals.Limited), simulations = "In simulations without limits "; end
+    text = simulations + number + " of 100 such stops were wrong, nearly always because a " + ...
         "second " + peak + " had been missed, and then by a lot.";
     if gapRuns == "possible"
         text = text + " Rounds of 3 or more runs keep one run for the largest gap and make this rarer.";
