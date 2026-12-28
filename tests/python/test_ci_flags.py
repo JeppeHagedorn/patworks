@@ -56,8 +56,8 @@ class CiFlagsTest(unittest.TestCase):
         self.assertEqual(values["profiles"], profiles)
         self.assertEqual(values["fast"], str(fast).lower())
         self.assertEqual(values["seed_sweep"], str(sweep).lower())
-        self.assertEqual(values["shards"], "1" if fast else "3")
-        self.assertEqual(values["shard_list"], "[1]" if fast else "[1,2,3]")
+        self.assertEqual(values["shards"], "1" if fast else "4")
+        self.assertEqual(values["shard_list"], "[1]" if fast else "[1,2,3,4]")
         self.assertEqual(values["available"], "true")
 
     def test_flags_of_a_push_to_a_branch(self):

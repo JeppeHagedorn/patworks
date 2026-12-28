@@ -196,8 +196,8 @@ written here. Flags can be combined.
 
 ## Shards
 
-A full run splits each OS and profile into three jobs, named
-`R2026b / windows-2022 / base / shard 1 of 3` and so on, which run in
+A full run splits each OS and profile into four jobs, named
+`R2026b / windows-2022 / base / shard 1 of 4` and so on, which run in
 parallel; the fast lane stays one job. The shard count is `SHARDS` in the
 `licence` job of `.github/workflows/matlab.yml`. Each shard calls
 `ciValidate(Shard=K,ShardCount=N)`:

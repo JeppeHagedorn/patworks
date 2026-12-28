@@ -101,7 +101,7 @@ jobs:
           # The full suite runs in SHARDS parallel jobs per OS and profile
           # (tools/ciShards.m partitions the test classes by measured time);
           # the fast lane is a single job.
-          SHARDS=3
+          SHARDS=4
           if [ "$EVENT" = "push" ] && [[ "$REF" == refs/heads/claude/gui-* ]] && [ "$FULL" = "false" ]; then
             echo "fast=true" >> "$GITHUB_OUTPUT"
             SHARDS=1
@@ -130,7 +130,8 @@ jobs:
     name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}${{ needs.licence.outputs.fast == 'true' && ' / fast lane (app tests)' || format(' / shard {0} of {1}', matrix.shard, needs.licence.outputs.shards) }}
     runs-on: ${{ matrix.os }}
     # One shard of the base suite took 25-50 min on Windows when it was
-    # introduced (December 2026; the whole suite took 95-160 min in one job).
+    # introduced (December 2026; the whole suite took 95-160 min in one job). With four
+    # shards the longest is about 55 min, set by AppLayoutStabilityTest alone.
     timeout-minutes: 120
     strategy:
       fail-fast: false
