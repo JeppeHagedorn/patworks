@@ -10,8 +10,8 @@ function tf = isDrawing()
 %   not expect other graphics to change inside legend. So every timer of a
 %   window asks this first, and starts again a little later while it is
 %   true. It does not see a drawnow, which is not on the call stack: what
-%   keeps a timer from stopping MATLAB there is that its callback only sets
-%   properties (see AppWindow).
+%   keeps the timer from stopping MATLAB there is that its callback lays no
+%   plot out (see AppWindow).
 %
 %   See also patworks.app.internal.AppWindow, dbstack
 

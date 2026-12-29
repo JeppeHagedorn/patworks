@@ -5029,7 +5029,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 return
             end
             % MATLAB's own navigation goes on the new plots once their
-            % ButtonDownFcn are set, as at the opening (plotsAdded).
+            % ButtonDownFcn are set (plotsAdded).
             setappdata(obj.Figure, 'PATworksNavigationDeferred', true);
             switch obj.Page
                 case "model"

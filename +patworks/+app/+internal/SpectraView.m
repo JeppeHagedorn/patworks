@@ -539,8 +539,8 @@ classdef SpectraView < handle
             %   checkLegend(V), called after a drawnow by code (not by a
             %   timer: it reads a position), gives the text of a new legend
             %   higher than 30 pixels another size and back, with a drawnow
-            %   after each, at most twice: a legend that needs two rows
-            %   keeps them. checkLegend(V, MAXHEIGHT) sets the height.
+            %   after each, once: a legend that needs more rows keeps them.
+            %   checkLegend(V, MAXHEIGHT) sets the height.
             arguments
                 obj
                 maxHeight (1,1) double = 30
@@ -548,26 +548,18 @@ classdef SpectraView < handle
             if ~obj.needsLegendFit()
                 return
             end
-            if obj.LegendLarger
-                obj.fitLegend();         % its size back; the next draw shows it
-                return
-            end
-            obj.LegendIsNew = false;
-            for attempt = 1:2
+            if ~obj.LegendLarger         % else the timer has done this half
                 box = getpixelposition(obj.Legend);
                 if box(4) <= maxHeight
+                    obj.LegendIsNew = false;
                     return
                 end
-                obj.Legend.FontSize = legendSize() + 1;
+                obj.fitLegend();
                 drawnow;
-                if ~isvalid(obj) || ~isvalid(obj.Legend)
-                    return               % the window closed meanwhile
-                end
-                obj.Legend.FontSize = legendSize();
+            end
+            if isvalid(obj) && isvalid(obj.Legend)   % else the window closed meanwhile
+                obj.fitLegend();
                 drawnow;
-                if ~isvalid(obj) || ~isvalid(obj.Legend)
-                    return
-                end
             end
         end
 

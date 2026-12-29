@@ -17,9 +17,9 @@ function nativeNavigation(ax, enabled)
 %   toolbar stays), for a gesture that needs the drag: a Shift+drag box or
 %   a range brushed in "Brush to cut". nativeNavigation(AX, true) turns
 %   them on again. nativeNavigation(AX) applies them as last set (on,
-%   unless they were turned off): AppWindow calls it on every plot at the
-%   first idle moment after the window's first frame, once the plots'
-%   ButtonDownFcn are set. Until then (an app window's figure carries the
+%   unless they were turned off): AppWindow calls it on every plot
+%   right after the window's first frame, once the plots'
+%   ButtonDownFcn are set (never from a timer: it can lay a plot out). Until then (an app window's figure carries the
 %   appdata PATworksNavigationDeferred) a call only records the setting.
 %
 %   A click on a plot still reaches the axes' ButtonDownFcn while the

@@ -5,12 +5,12 @@ function [report, phases] = benchmarkAppStartup(options)
     %   session ("cold"; the first window of the session also pays for
     %   starting the figure machinery) and a second open ("warm"). REPORT
     %   has one row per window and open with:
-    %       OpenS      - the constructor call, until it returns
+    %       OpenS      - the constructor call, until it returns (with the
+    %                    plots' toolbars and zoom and pan, put on after
+    %                    the first frame)
     %       StartupS   - the window's own StartupSeconds (call to first
     %                    drawn window)
-    %       SettledS   - OpenS plus the work the window leaves for after
-    %                    the first frame (the plots' toolbars and zoom and
-    %                    pan), measured by a drawnow once it has run
+    %       SettledS   - OpenS plus a drawnow, which renders them
     %       FirstDrawS - the "opened" row of Timings (first draw, render
     %                    included)
     %   It is printed and written to artifacts/benchmarkAppStartup.csv.
@@ -83,12 +83,6 @@ function [timing, firstPhases] = openOnce(name, inputs, visible)
     app = feval("patworks.app." + name, args{:}, Visible=visible);
     opened = toc(stopwatch);
     closeApp = onCleanup(@() delete(app));
-    % The work left for after the first frame runs at the next idle moment.
-    deadline = tic;
-    while isprop(app, 'NavigationPending') && app.NavigationPending && toc(deadline) < 30
-        drawnow;
-        pause(0.01);
-    end
     drawnow;
     settled = toc(stopwatch);
     log = app.Timings;

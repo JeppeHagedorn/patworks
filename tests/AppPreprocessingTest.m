@@ -491,11 +491,6 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             [X, axisValues, ~] = exampleSpectra();
             cal = patworks.SpectralData(X, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm");
             app = testCase.launch(cal);
-            waited = tic;
-            while app.NavigationPending && toc(waited) < 20
-                drawnow;
-                pause(0.02);
-            end
             testCase.assertFalse(app.NavigationPending);
             [rawAxes, processedAxes] = plotAxes(app);
             testCase.verifyEqual(string(rawAxes.XLabel.String), "Wavelength (nm)");
@@ -1158,9 +1153,9 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
         end
 
         function timersWaitForAnExportToEnd(testCase)
-            % A timer that draws while MATLAB exports a window can stop
-            % MATLAB for good, so it waits. saveas below is a stand-in that
-            % only pauses: the timers know an export by its name.
+            % A picture must not show a half-changed window, so the timer
+            % waits. saveas below is a stand-in that
+            % only pauses: the timer knows an export by its name.
             [X, ~, ~] = exampleSpectra();
             app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
             testCase.assertFalse(patworks.app.internal.isDrawing());
@@ -1170,23 +1165,14 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(duringExport, "density", 'Nothing is drawn during an export.');
             waitForLines(app);
             testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'The timer tries again after it.');
-
-            other = testCase.launch(X, Steps="MeanCenter");
-            if other.NavigationPending
-                testCase.verifyTrue(saveas(@() other.NavigationPending));
-            end
-            waited = tic;
-            while other.NavigationPending && toc(waited) < 20
-                pause(0.05);
-            end
-            testCase.verifyFalse(other.NavigationPending);
         end
 
-        function timersNeverLayOutAPlot(testCase)
+        function theIdleTimerNeverUpdatesAPlot(testCase)
             % A timer fires in the middle of other code, also in a drawnow.
             % A callback that made MATLAB lay a plot out there (it read a
             % DisplayName, or the position of a legend) stopped MATLAB for
-            % good. MarkedClean tells when an axes has been laid out.
+            % good. MarkedClean tells when MATLAB has updated an axes (not
+            % when only its layout is asked for, which a set can do too).
             [X, ~, y] = exampleSpectra();
             inputs = {{X}, {X, y}, {X(1:8, :), 'Test', X(9:12, :)}};
             for k = 1:numel(inputs)
@@ -1210,7 +1196,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 testCase.assertFalse(app.Views.Processed.needsLegendFit());
                 stacks = string(values(laidOut));
                 testCase.assertNotEmpty(stacks, 'MATLAB lays the plots out, and says so.');
-                testCase.verifyFalse(any(contains(stacks, ["onIdle", "onNavigationTimer"])), ...
+                testCase.verifyFalse(any(contains(stacks, "onIdle")), ...
                     strjoin(unique(stacks), newline));
             end
         end

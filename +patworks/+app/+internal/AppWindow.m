@@ -14,10 +14,8 @@ classdef (Abstract) AppWindow < handle
     %     lists them and the mouse actions (F1; built when first shown);
     %   - MATLAB's own plot navigation on every data plot: the axes
     %     toolbar (zoom, pan, restore view, data tips) and the default
-    %     interactions (scroll or pinch to zoom, drag to pan), put on at
-    %     the first idle moment after the first frame (NavigationPending
-    %     until then); the view is
-    %     never part of the state (nativeNavigation), and a redraw with new
+    %     interactions (scroll or pinch to zoom, drag to pan), put on
+    %     right after the first frame; the view is never part of the state (nativeNavigation), and a redraw with new
     %     limits makes them the view Restore View returns to (rememberView);
     %   - one idle coordinator for every spectra view of the window: an
     %     edit shows the views whose spectra changed in their fast density
@@ -74,12 +72,13 @@ classdef (Abstract) AppWindow < handle
     %   timer draws in the middle of it.
     %
     %   Timers: MATLAB runs the callback of a timer in the middle of other
-    %   code, also inside a drawnow. What the idle and navigation timers
-    %   call therefore only sets properties. Reading a position, the
-    %   limits, a DisplayName, or the font size or entries of a legend lays
-    %   the plot out at once; inside a drawnow that is measuring text, that
-    %   stops MATLAB for good (R2026b on Linux). The test
-    %   timersNeverLayOutAPlot of AppPreprocessingTest watches this.
+    %   code, also inside a drawnow. The idle timer, the only one, calls
+    %   only what does not lay a plot out: inside a drawnow that is
+    %   measuring text, that stops MATLAB for good (R2026b on Linux).
+    %   Reading a position, the limits, a DisplayName, or the font size or
+    %   entries of a legend does, and so can setting up MATLAB's own
+    %   navigation (nativeNavigation). The test theIdleTimerNeverUpdatesAPlot of
+    %   AppPreprocessingTest watches the reads.
     %
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
@@ -155,8 +154,8 @@ classdef (Abstract) AppWindow < handle
 
     properties (SetAccess = private, Hidden)
         NumLogged (1,1) double = 0           % Timings rows logged since opening (not capped)
-        % MATLAB's own toolbar and interactions are still to be put on the
-        % plots: set from the first frame until the first idle moment after it.
+        % MATLAB's own toolbar and interactions are still to be put on new
+        % plots: set by plotsAdded until the update that made them ends.
         NavigationPending (1,1) logical = false
         Restored (1,1) string = "no"         % How Restore= was used: "no", "state" or "state+cache"
         LastKey (1,1) string = ""            % The last key the window received, as "command+z" (what the keyboard sends)
@@ -201,7 +200,6 @@ classdef (Abstract) AppWindow < handle
         Title (1,1) string = ""
         Views = {}                % Spectra views settled together
         IdleTimer = []            % The window's single idle timer
-        NavigationTimer = []      % One-shot timer that puts MATLAB's navigation on the plots after the first frame
         IdleGeneration (1,1) double = 0   % Changes on every arm and stop; a callback of an older one does nothing
         Busy (1,1) double = 0     % Depth of updates in progress (beginBusy); no settle while above 0
         CommittedState = []       % State at opening or at the last commit
@@ -720,14 +718,13 @@ classdef (Abstract) AppWindow < handle
                 delete(obj);
                 rethrow(problem);
             end
-            % MATLAB's own toolbar and default interactions on every
-            % plot, once every ButtonDownFcn is set: at the first idle
-            % moment after the first frame (they cost about as much as
-            % the plots' first render, and the window needs them only
-            % once the pointer is on a plot).
-            obj.PlotAxes = reshape(findall(obj.Layout.Plots, 'Type', 'axes'), 1, []);
-            obj.deferNavigation();
             obj.StartupSeconds = toc(started);
+            % MATLAB's own toolbar and default interactions on every
+            % plot, once every ButtonDownFcn is set and the window shows:
+            % drawing them costs about as much as the plots' first render.
+            % Not from a timer: making them can lay a plot out.
+            obj.PlotAxes = reshape(findall(obj.Layout.Plots, 'Type', 'axes'), 1, []);
+            obj.useNativeNavigation();
             obj.setStatus(sprintf('Opened in %.1f s. Press F1 for shortcuts.', obj.StartupSeconds));
             if obj.SizeNote ~= ""
                 obj.setStatus(obj.SizeNote);
@@ -885,14 +882,18 @@ classdef (Abstract) AppWindow < handle
 
         function plotsAdded(obj)
             %plotsAdded - Call after plots were made later than the opening
-            %   They get MATLAB's own toolbar and default interactions at the
-            %   next idle moment, as the plots of the first frame do. While
-            %   the window still opens this does nothing: showWindow does it.
+            %   They get MATLAB's own toolbar and default interactions when
+            %   the update in progress ends, or now. While the window still
+            %   opens this does nothing: showWindow does it.
             if isempty(obj.PlotAxes)
                 return
             end
             obj.PlotAxes = reshape(findall(obj.Layout.Plots, 'Type', 'axes'), 1, []);
-            obj.deferNavigation();
+            if obj.Busy > 0
+                obj.NavigationPending = true;    % endBusy does it
+            else
+                obj.useNativeNavigation();
+            end
         end
 
         function phase(obj, name, milliseconds)
@@ -1362,8 +1363,8 @@ classdef (Abstract) AppWindow < handle
         function useNativeNavigation(obj)
             % Every axes of the plot area gets MATLAB's own toolbar and
             % default interactions (nativeNavigation), as they were last set
-            % (a view in Brush to cut keeps them off). Run once after the
-            % first frame (deferNavigation), after every ButtonDownFcn is set.
+            % (a view in Brush to cut keeps them off). Run after the first
+            % frame, once every ButtonDownFcn is set, and after plotsAdded.
             obj.NavigationPending = false;
             if ~obj.hasWindow()
                 return
@@ -1373,50 +1374,6 @@ classdef (Abstract) AppWindow < handle
             end
             found = findall(obj.Layout.Plots, 'Type', 'axes');
             patworks.app.internal.nativeNavigation(found);
-        end
-
-        function deferNavigation(obj, delay)
-            % useNativeNavigation at the first idle moment (a one-shot
-            % timer: it runs when MATLAB next draws or waits), not inside
-            % an update.
-            if nargin < 2
-                delay = 0.01;
-            end
-            obj.NavigationPending = true;
-            if isempty(obj.NavigationTimer) || ~isvalid(obj.NavigationTimer)
-                obj.NavigationTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', delay, ...
-                    'Tag', 'PATworksAppNavigation', 'Name', 'PATworksAppNavigation', ...
-                    'TimerFcn', @(~, ~) obj.onNavigationTimer());
-            end
-            stop(obj.NavigationTimer);
-            obj.NavigationTimer.StartDelay = delay;
-            start(obj.NavigationTimer);
-        end
-
-        function onNavigationTimer(obj)
-            try
-                if ~isvalid(obj) || ~obj.NavigationPending
-                    return
-                end
-                if obj.Busy > 0
-                    return   % endBusy does it once the update in progress ends
-                end
-                if patworks.app.internal.isDrawing()
-                    obj.deferNavigation(0.2);
-                    return
-                end
-                obj.useNativeNavigation();
-            catch
-                % The window closed while the timer was due: nothing to do.
-            end
-        end
-
-        function releaseNavigationTimer(obj)
-            if ~isempty(obj.NavigationTimer) && isvalid(obj.NavigationTimer)
-                stop(obj.NavigationTimer);
-                delete(obj.NavigationTimer);
-            end
-            obj.NavigationTimer = [];
         end
 
         function buildHelp(obj, area)
@@ -1533,10 +1490,8 @@ classdef (Abstract) AppWindow < handle
             end
             obj.Busy = max(0, obj.Busy - 1);
             if obj.Busy == 0
-                if obj.NavigationPending && ~isempty(obj.NavigationTimer) ...
-                        && isvalid(obj.NavigationTimer) && ~strcmp(obj.NavigationTimer.Running, 'on')
-                    % Its timer fired during this update.
-                    obj.useNativeNavigation();
+                if obj.NavigationPending
+                    obj.useNativeNavigation();   % for the plots of plotsAdded
                 end
                 obj.armIdle();
             end
@@ -1573,6 +1528,10 @@ classdef (Abstract) AppWindow < handle
                     view.settle();
                     changed = true;
                 end
+            end
+            if render && ~changed && any(cellfun(@(v) isvalid(v) && v.needsLegendFit(), obj.Views))
+                drawnow;                 % between two steps of the timer
+                obj.checkLegends();
             end
             if changed
                 updated = toc(stopwatch);
@@ -1647,7 +1606,6 @@ classdef (Abstract) AppWindow < handle
         function releaseParts(obj)
             obj.stopIdle();   % a callback already queued draws nothing any more
             obj.NavigationPending = false;
-            obj.releaseNavigationTimer();
             if ~isempty(obj.IdleTimer) && isvalid(obj.IdleTimer)
                 stop(obj.IdleTimer);
                 delete(obj.IdleTimer);

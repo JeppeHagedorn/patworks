@@ -1673,14 +1673,11 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             phases = app.Phases;
             testCase.verifyTrue(all(ismember(["read input" "first state" "compute" "window" "plots"], ...
                 phases.Phase(phases.Action == "opened"))));
-            idle(app);
             testCase.verifyFalse(isfield(app.Axes, 'Residuals'), 'Not built before it is shown.');
             app.showPage("model");
-            idle(app);
             testCase.verifyFalse(isappdata(app.Figure, 'PATworksNavigationDeferred'));
             app.setConfirmation([88.1 1.25; 89.2 1.18]);
             app.showPage("confirm");
-            idle(app);
             testCase.verifyFalse(app.NavigationPending);
             testCase.verifyFalse(isappdata(app.Figure, 'PATworksNavigationDeferred'));
             for ax = [app.Axes.Residuals, app.Axes.Order, app.Axes.Confirm, app.Axes.Map]
@@ -1825,15 +1822,6 @@ end
 
 function text = notes(app)
     text = strjoin(reshape(string(control(app, 'Notes').Value), 1, []), " ");
-end
-
-function idle(app)
-    % Wait until MATLAB's own navigation is on the plots.
-    waited = tic;
-    while app.NavigationPending && toc(waited) < 20
-        drawnow;
-        pause(0.02);
-    end
 end
 
 function press(button)

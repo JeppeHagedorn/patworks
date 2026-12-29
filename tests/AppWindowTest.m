@@ -518,9 +518,7 @@ classdef AppWindowTest < matlab.unittest.TestCase
         end
 
         function closingReleasesTheWindow(testCase)
-            % The idle timer and the one-shot navigation timer of showWindow.
-            idle = @() numel(timerfindall('Tag', 'PATworksAppIdle')) + ...
-                numel(timerfindall('Tag', 'PATworksAppNavigation'));
+            idle = @() numel(timerfindall('Tag', 'PATworksAppIdle'));
             before = idle();
             w = testCase.launch();
             w.setCount(1);   % uncommitted: a hidden window still closes without asking

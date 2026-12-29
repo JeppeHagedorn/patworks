@@ -1250,7 +1250,6 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
 
         function summaryPlotsAreThereOnceTheWindowIsOpen(testCase)
             % Drawn by the constructor after the first frame, not by a timer.
-            before = numel(timerfindall());
             d = patworks.datasets.load("beer");
             ws = useDefaultSplits(patworks.app.WorkflowState(d));
             model = patworks.Pipeline({patworks.regression.PLS(NumComponents=3)});
@@ -1261,17 +1260,13 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             wb = patworks.app.Workbench(Workflow=ws, Visible="off");
             testCase.addTeardown(@() deleteIfValid(wb));
             testCase.verifyGreaterThan(wb.PlotsSeconds, 0);
-            close(wb);
-            testCase.verifyEqual(numel(timerfindall()), before);
         end
 
         function closingDeletesEveryTimerAndListener(testCase)
-            % The navigation and idle timers of every window (the
-            % workbench, a stage window, Predict) are deleted on close, by
-            % close(wb) and by the close button; a hidden workbench never
-            % blocks.
-            tags = ["PATworksAppNavigation" "PATworksAppIdle"];
-            count = @() arrayfun(@(t) numel(timerfindall('Tag', char(t))), tags);
+            % The timers of every window (the workbench, a stage window,
+            % Predict) are deleted on close, by close(wb) and by the close
+            % button; a hidden workbench never blocks.
+            count = @() numel(timerfindall('Tag', 'PATworksAppIdle'));
             before = count();
             d = patworks.datasets.load("beer");
             ws = useDefaultSplits(patworks.app.WorkflowState(d));

@@ -17,9 +17,8 @@
     `PATworks_MATLAB_1.4.0.mltbx` and smoke-tested the extracted copy.
   - The release differs from that candidate in the legends below the plots of
     two windows (added entries ran into each other on Linux), in the timers of
-    the app windows (they no longer lay a plot out), in the Workbench (it
-    draws its Summary plots while it opens, not from a timer), tests,
-    corrected texts and this entry. In two runs of such later commits one job
+    the app windows (two of the three are gone, the third no longer lays a
+    plot out), tests, corrected texts and this entry. In two runs of such later commits one job
     stopped responding (Linux, the test of the Preprocessing window that opens
     two windows). Repeated on its own, that test stopped MATLAB in 4 of 6
     jobs: the timer of the first window, inside the `drawnow` of the second,

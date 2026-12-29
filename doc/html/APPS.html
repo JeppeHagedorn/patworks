@@ -430,8 +430,8 @@ Shift+click or the sample table instead. In Data, <strong>Brush to cut</strong> 
 the interactions off while it is on, so a drag cuts a range; the toolbar
 still zooms. The view is never part of a window's state: zooming changes
 neither <code>result(app)</code>, <code>generateCode(app)</code> nor <code>Restore</code>, and undo skips
-it. To open sooner, a window puts the toolbar and interactions on its
-plots at the first idle moment after its first frame is shown, not while
+it. To show sooner, a window puts the toolbar and interactions on its
+plots right after its first frame is shown, not while
 it is built (<code>StartupSeconds</code> ends at the first frame); the help overlay
 is likewise built the first time it is shown. A spectra plot fits its
 vertical range to the spectra in the visible

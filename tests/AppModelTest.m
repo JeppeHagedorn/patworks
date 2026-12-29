@@ -62,13 +62,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             [X, ~, y] = exampleData();
             app = testCase.launch(X, y);
             testCase.verifyEmpty(app.Figure.WindowButtonMotionFcn);
-            % The navigation is put on the plots at the first idle moment
-            % after the first frame, not while the window opens.
-            waited = tic;
-            while app.NavigationPending && toc(waited) < 20
-                drawnow;
-                pause(0.02);
-            end
+            % The navigation is put on the plots right after the first frame.
             testCase.verifyFalse(app.NavigationPending, 'Navigation applied after the first frame.');
             testCase.verifyFalse(isappdata(app.Figure, 'PATworksNavigationDeferred'));
             plots = [app.Axes.Curve, app.Views.Predicted.Axes, app.Views.Residuals.Axes];
