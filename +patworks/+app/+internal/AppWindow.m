@@ -1367,7 +1367,11 @@ classdef (Abstract) AppWindow < handle
                 rmappdata(obj.Figure, 'PATworksNavigationDeferred');
             end
             found = findall(obj.Layout.Plots, 'Type', 'axes');
+            patworks.app.internal.tracePoint('navigation begins');
+            probe = patworks.app.internal.probeForced(obj.Figure, 'navigation');
             patworks.app.internal.nativeNavigation(found);
+            clear probe
+            patworks.app.internal.tracePoint('navigation done');
             patworks.app.internal.isResting("drawn");
         end
 
@@ -1606,9 +1610,14 @@ classdef (Abstract) AppWindow < handle
                 % stop or arm: nothing either.
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
                     if patworks.app.internal.isResting()
+                        patworks.app.internal.tracePoint('idle acts');
+                        probe = patworks.app.internal.probeForced(obj.Figure, 'idle');
                         obj.settleViews(false);
+                        clear probe
+                        patworks.app.internal.tracePoint('idle done');
                         patworks.app.internal.isResting("drawn");
                     else
+                        patworks.app.internal.tracePoint('idle waits');
                         obj.armIdle(0.2);
                     end
                 end
