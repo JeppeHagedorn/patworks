@@ -1195,6 +1195,55 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'The timer tries again after it.');
         end
 
+        function timersWaitForAnotherWindow(testCase)
+            % The idle timer of one window, due while another one works: a
+            % layout then stopped MATLAB for good, inside the drawnow of
+            % the other window (Linux).
+            [X, ~, ~] = exampleSpectra();
+            other = testCase.launch(X, Steps="MeanCenter");
+            modes = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
+            waitForLines(app);
+            listener = event.listener(other, 'Committed', ...
+                @(~, ~) pauseAndRecordMode(modes, app));
+            testCase.addTeardown(@() delete(listener));
+            app.addStep("SNV");
+            other.commit();
+            testCase.assertEqual(double(modes.Count), 1);
+            testCase.verifyEqual(modes(1), "density", ...
+                'Nothing is drawn while the other window works.');
+            waitForLines(app);
+            testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'The timer tries again after it.');
+        end
+
+        function aTimerWaitsUntilCodeStaysAtOneLine(testCase)
+            % isDrawing in a timer: true when the timer finds other code
+            % at a new line, false once that code has paused there.
+            answers = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            asks = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.2, 'TasksToExecute', 5, ...
+                'TimerFcn', @(~, ~) recordInto(answers, patworks.app.internal.isDrawing()));
+            testCase.addTeardown(@() delete(asks));
+            start(asks);
+            pause(3);
+            testCase.assertEqual(double(answers.Count), 5);
+            testCase.verifyTrue(answers(1), 'The code has only just come to this line.');
+            testCase.verifyFalse(answers(5), 'It pauses there.');
+        end
+
+        function timersWorkWhileAWindowIsWaitedFor(testCase)
+            % uiwait, as in Preprocessing.pick: the user works meanwhile.
+            fig = figure(Visible='off');
+            testCase.addTeardown(@() delete(fig));
+            answers = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            asks = timer('ExecutionMode', 'singleShot', 'StartDelay', 0.5, ...
+                'TimerFcn', @(~, ~) recordInto(answers, patworks.app.internal.isDrawing()));
+            testCase.addTeardown(@() delete(asks));
+            start(asks);
+            uiwait(fig, 3);
+            testCase.assertEqual(double(answers.Count), 1);
+            testCase.verifyFalse(answers(1));
+        end
+
         function colouringHoldsTheIdleTimer(testCase)
             % colorBy draws both plots before refreshView: the idle timer,
             % due in the middle of it, must not draw them as well.
@@ -1608,6 +1657,11 @@ end
 function pauseAndRecord(calls)
     pause(0.6);
     calls(double(calls.Count) + 1) = true;
+end
+
+function pauseAndRecordMode(modes, app)
+    pause(0.6);
+    modes(double(modes.Count) + 1) = app.Views.Processed.Mode;
 end
 
 function waitForLines(app)

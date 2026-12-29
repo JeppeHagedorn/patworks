@@ -71,7 +71,9 @@ classdef (Abstract) AppWindow < handle
     %   spectra views with addView, and ends with showWindow. Its static
     %   pick calls waitForResult on a new window. A method that draws
     %   before it calls transact or refreshView holds beginBusy, so that no
-    %   timer draws in the middle of it.
+    %   timer of the window draws in the middle of it. A new timer asks
+    %   patworks.app.internal.isDrawing before it does anything, for the
+    %   other windows and for code outside the windows.
     %
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
