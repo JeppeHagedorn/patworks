@@ -1570,11 +1570,7 @@ classdef (Abstract) AppWindow < handle
                     if patworks.app.internal.isDrawing()
                         obj.armIdle(0.2);
                     else
-                        patworks.app.internal.tracePoint('idle acts');
-                        probe = patworks.app.internal.probeForced(obj.Figure, 'idle');
                         obj.settleViews(false);
-                        clear probe
-                        patworks.app.internal.tracePoint('idle done');
                     end
                 end
             catch

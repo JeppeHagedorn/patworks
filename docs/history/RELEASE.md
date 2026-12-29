@@ -17,14 +17,15 @@
     `PATworks_MATLAB_1.4.0.mltbx` and smoke-tested the extracted copy.
   - The release differs from that candidate in the legends below the plots of
     two windows (added entries ran into each other on Linux), in the timers of
-    the app windows (two of the three are gone, the third no longer lays a
-    plot out), tests, corrected texts and this entry. In two runs of such later commits one job
-    stopped responding (Linux, the test of the Preprocessing window that opens
-    two windows). Repeated on its own, that test stopped MATLAB in 4 of 6
-    jobs: the timer of the first window, inside the `drawnow` of the second,
-    read a property that makes MATLAB lay out a plot. The base profile, the galleries and
-    the package run again on the released commit, with the Parallel Computing,
-    Statistics and combined profiles and the seed sweep.
+    the app windows (two of the three are gone, the third no longer lays a plot
+    out), tests, corrected texts and this entry. In two runs of such later
+    commits one job stopped responding (Linux, the test of the Preprocessing
+    window that opens two windows). Repeated on its own, that test stopped
+    MATLAB in 4 of 6 jobs: the timer of the first window, inside the `drawnow`
+    of the second, read a property that makes MATLAB lay out a plot. The base
+    profile, the galleries and the package run again on the released commit,
+    with the Parallel Computing, Statistics and combined profiles and the seed
+    sweep.
   - Advice to stop was tested in MATLAB on 488 simulated experiments with rounds
     of 3 runs, one response, no limits and a worthwhile gain of 10 % of the
     range (`tools/benchmarkSuggestRuns.m` and `tools/benchmarkGapRun.m`): 5 of
