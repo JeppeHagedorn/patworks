@@ -41,10 +41,8 @@ function tf = isDrawing()
         {'exportapp', 'exportgraphics', 'copygraphics', 'getframe', 'print', 'saveas', ...
         'legend', 'colorbar'}));
     if tf
-        patworks.app.internal.tracePoint('waits: app or export');
         return
     end
-    if strcmp(getenv('PATWORKS_PROBE_FIX'), 'app'), patworks.app.internal.tracePoint('no line rule'); return, end
     here = strjoin(string({calls.file}) + ":" + string([calls.line]), newline);
     if isempty(place) || here ~= place || toc(seen) > 1
         place = here;
@@ -52,5 +50,4 @@ function tf = isDrawing()
     end
     seen = tic;
     tf = toc(arrived) < 0.15;
-    patworks.app.internal.tracePoint(sprintf('other code, waits %d', tf));
 end
