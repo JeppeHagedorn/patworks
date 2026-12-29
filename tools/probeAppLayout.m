@@ -222,7 +222,7 @@ function result = settle(fig, file, traceFolder, phase)
     verdict = "waiting";
     while verdict == "waiting"
         drawnow;
-        letTimersRun(fig, 0.3);
+        pause(0.2);
         frame = frame + 1;
         result = capture(fig, file, traceFolder, phase, frame);
         image = imread(result);

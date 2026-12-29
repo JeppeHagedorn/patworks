@@ -101,9 +101,11 @@ classdef SpectraView < handle
     %       markEditing(V)         - show the density view (above the budget)
     %       settle(V)              - show every spectrum as a line
     %       showAllLines(V, TF)    - always draw every line
-    %       needsLegendFit(V), fitLegend(V) - for the window: a new legend
-    %                                measured before its text had a size,
-    %                                and what measures it again
+    %       checkLegend(V), needsLegendFit(V), fitLegend(V) - for the
+    %                                window: a new legend may have been
+    %                                measured before its text had a size;
+    %                                checkLegend measures it again in
+    %                                code, fitLegend from a timer
     %       setColorValues(V, VALUES) - colour by VALUES, or by cohort ([])
     %       highlight(V, ROWS)     - draw spectra dark on top ("Selected")
     %       markExcluded(V, ROWS)  - draw spectra grey dashed, on top of
@@ -236,9 +238,8 @@ classdef SpectraView < handle
         Legend = gobjects(0)
         LegendKeys = gobjects(1, 0)   % Entries the legend was made with, and their text
         LegendNames = strings(0, 1)
-        LegendChecks (1,1) double = 0   % How often this legend may still be measured again
+        LegendIsNew (1,1) logical = false    % Not checked yet (checkLegend, fitLegend)
         LegendLarger (1,1) logical = false   % Its text is one point larger until the next fitLegend
-        LegendSize (1,1) double = 0     % The size fitLegend gives it back
         LinesCurrent (1,1) logical = false
         ImageCurrent (1,1) logical = false
         DensityAtypical = zeros(1, 0)   % Atypical rows of the current density image
@@ -503,49 +504,71 @@ classdef SpectraView < handle
             tf = obj.isDrawable() && obj.Mode == "density" && obj.Prompt == "";
         end
 
-        function tf = needsLegendFit(obj, maxHeight)
-            %needsLegendFit - A new legend was measured before its text had a size
+        function tf = needsLegendFit(obj)
+            %needsLegendFit - Whether MATLAB has yet to measure the legend again
             %   MATLAB sometimes lays a new legend out with a stand-in for
             %   its text (44 px high instead of 16) and keeps that: 28 px
             %   of empty room above the plot until the next resize. TF is
-            %   true for a shown legend higher than MAXHEIGHT pixels
-            %   (default 30) that fitLegend has not measured 6 times
-            %   already (a legend that needs its rows keeps them), and
-            %   while fitLegend still has to give the text its size back.
+            %   true for a new legend until checkLegend or fitLegend has
+            %   dealt with it. Reads nothing that lays the plot out.
+            tf = ~isempty(obj.Legend) && isvalid(obj.Legend) && ...
+                (obj.LegendIsNew || obj.LegendLarger) && obj.Prompt == "";
+        end
+
+        function fitLegend(obj)
+            %fitLegend - One of two steps that make MATLAB measure a new legend again
+            %   The first call makes its text one point larger, the next
+            %   one gives it its size back; MATLAB draws in between. For
+            %   the window's idle timer: it only sets, so it cannot stop
+            %   MATLAB (see AppWindow). A new legend in its place does not
+            %   do: made too early, it is measured with the same stand-in.
+            if ~obj.needsLegendFit()
+                return
+            end
+            if obj.LegendLarger
+                obj.Legend.FontSize = legendSize();
+            else
+                obj.Legend.FontSize = legendSize() + 1;
+            end
+            obj.LegendLarger = ~obj.LegendLarger;
+            obj.LegendIsNew = false;
+        end
+
+        function checkLegend(obj, maxHeight)
+            %checkLegend - Measure a new legend again if it is too high
+            %   checkLegend(V), called after a drawnow by code (not by a
+            %   timer: it reads a position), gives the text of a new legend
+            %   higher than 30 pixels another size and back, with a drawnow
+            %   after each, at most twice: a legend that needs two rows
+            %   keeps them. checkLegend(V, MAXHEIGHT) sets the height.
             arguments
                 obj
                 maxHeight (1,1) double = 30
             end
-            tf = false;
-            if isempty(obj.Legend) || ~isvalid(obj.Legend)
+            if ~obj.needsLegendFit()
                 return
             end
             if obj.LegendLarger
-                tf = true;
-            elseif obj.LegendChecks > 0 && logical(obj.Legend.Visible)
+                obj.fitLegend();         % its size back; the next draw shows it
+                return
+            end
+            obj.LegendIsNew = false;
+            for attempt = 1:2
                 box = getpixelposition(obj.Legend);
-                tf = box(4) > maxHeight;
+                if box(4) <= maxHeight
+                    return
+                end
+                obj.Legend.FontSize = legendSize() + 1;
+                drawnow;
+                if ~isvalid(obj) || ~isvalid(obj.Legend)
+                    return               % the window closed meanwhile
+                end
+                obj.Legend.FontSize = legendSize();
+                drawnow;
+                if ~isvalid(obj) || ~isvalid(obj.Legend)
+                    return
+                end
             end
-        end
-
-        function fitLegend(obj, varargin)
-            %fitLegend - One of two steps that make MATLAB measure the legend again
-            %   The first call makes the text of a legend that needs it one
-            %   point larger, the next one gives it its size back; MATLAB
-            %   draws in between (the window calls it from its idle timer,
-            %   without a drawnow). A new legend in its place does not do:
-            %   made too early, it is measured with the same stand-in.
-            if ~obj.needsLegendFit(varargin{:})
-                return
-            end
-            if obj.LegendLarger
-                obj.Legend.FontSize = obj.LegendSize;
-            else
-                obj.LegendSize = obj.Legend.FontSize;
-                obj.Legend.FontSize = obj.LegendSize + 1;
-                obj.LegendChecks = obj.LegendChecks - 1;
-            end
-            obj.LegendLarger = ~obj.LegendLarger;
         end
 
         function showAllLines(obj, enabled)
@@ -1425,9 +1448,9 @@ classdef SpectraView < handle
             % (too narrow for the text). It sits in one row above the
             % plot, never over the spectra; the row has the same height
             % whatever the entries, so the plot stays where it is.
-            names = strings(0, 1);
-            if ~isempty(keys)
-                names = string(get(keys, {'DisplayName'}));
+            names = strings(numel(keys), 1);
+            for k = 1:numel(keys)
+                names(k) = nameOf(keys(k));
             end
             same = isequal(names, obj.LegendNames) && numel(keys) == numel(obj.LegendKeys) && ...
                 all(keys == obj.LegendKeys);
@@ -1441,10 +1464,11 @@ classdef SpectraView < handle
                 obj.Legend = legend(obj.Axes, keys, 'Location', 'northoutside', 'Box', 'off', ...
                     'Orientation', 'horizontal', 'AutoUpdate', 'off');
                 patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
-                patworks.app.internal.AppTheme.styleLegend(obj.Legend, obj.Legend.FontSize);
+                % Not obj.Legend.FontSize: reading it lays the plot out.
+                patworks.app.internal.AppTheme.styleLegend(obj.Legend, patworks.plotting.Style.LegendFontSize);
                 obj.LegendKeys = keys;
                 obj.LegendNames = names;
-                obj.LegendChecks = 6;
+                obj.LegendIsNew = true;
                 obj.LegendLarger = false;
                 if obj.Prompt ~= ""
                     obj.Legend.Visible = 'off';
@@ -1810,8 +1834,24 @@ end
 
 function setName(target, name)
     % A legend key's DisplayName, set only when it changes (a change makes
-    % the legend measure itself again).
-    if ~strcmp(target.DisplayName, name)
+    % the legend measure itself again). The name is kept beside it: reading
+    % a DisplayName lays the plot out, which can stop MATLAB for good in
+    % the idle timer (AppWindow).
+    if nameOf(target) ~= name
         target.DisplayName = name;
+        setappdata(target, 'PATworksName', string(name));
     end
+end
+
+function name = nameOf(target)
+    % The name setName gave a legend key last ("" before the first).
+    name = "";
+    if isappdata(target, 'PATworksName')
+        name = getappdata(target, 'PATworksName');
+    end
+end
+
+function value = legendSize()
+    % Text size of the legend in points (as AppTheme.styleLegend sets it).
+    value = patworks.app.internal.AppTheme.points(patworks.plotting.Style.LegendFontSize);
 end

@@ -21,9 +21,8 @@ classdef (Abstract) AppWindow < handle
     %     limits makes them the view Restore View returns to (rememberView);
     %   - one idle coordinator for every spectra view of the window: an
     %     edit shows the views whose spectra changed in their fast density
-    %     view, and IdleDelay seconds after the last edit, once no code
-    %     runs, one timer settles every view (all lines), without a
-    %     drawnow of its own;
+    %     view, and IdleDelay seconds after the last edit one timer settles
+    %     every view (all lines), without a drawnow of its own;
     %   - a primary action that fires the Committed event with result(),
     %     "Copy as code" with generateCode(), and a clean close;
     %   - a blocking pick for the command line: a subclass's static pick
@@ -72,9 +71,15 @@ classdef (Abstract) AppWindow < handle
     %   spectra views with addView, and ends with showWindow. Its static
     %   pick calls waitForResult on a new window. A method that draws
     %   before it calls transact or refreshView holds beginBusy, so that no
-    %   timer of the window draws in the middle of it. A new timer that
-    %   draws, or only reads a position, asks patworks.app.internal.isResting
-    %   first: it can otherwise stop MATLAB for good.
+    %   timer draws in the middle of it.
+    %
+    %   Timers: MATLAB runs the callback of a timer in the middle of other
+    %   code, also inside a drawnow. What the idle and navigation timers
+    %   call therefore only sets properties. Reading a position, the
+    %   limits, a DisplayName, or the font size or entries of a legend lays
+    %   the plot out at once; inside a drawnow that is measuring text, that
+    %   stops MATLAB for good (R2026b on Linux). The test
+    %   timersNeverLayOutAPlot of AppPreprocessingTest watches this.
     %
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
@@ -847,7 +852,7 @@ classdef (Abstract) AppWindow < handle
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
                 drawnow;
-                patworks.app.internal.isResting("drawn");
+                obj.checkLegends();
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
                 % A redraw with new limits (set by the window, or automatic
                 % limits of new data) drops the view MATLAB stored at the
@@ -1367,12 +1372,7 @@ classdef (Abstract) AppWindow < handle
                 rmappdata(obj.Figure, 'PATworksNavigationDeferred');
             end
             found = findall(obj.Layout.Plots, 'Type', 'axes');
-            patworks.app.internal.tracePoint('navigation begins');
-            probe = patworks.app.internal.probeForced(obj.Figure, 'navigation');
             patworks.app.internal.nativeNavigation(found);
-            clear probe
-            patworks.app.internal.tracePoint('navigation done');
-            patworks.app.internal.isResting("drawn");
         end
 
         function deferNavigation(obj, delay)
@@ -1579,15 +1579,17 @@ classdef (Abstract) AppWindow < handle
                 drawn = updated;
                 if render
                     drawnow;
+                    obj.checkLegends();
                     drawn = toc(stopwatch);
                 end
                 obj.logTiming({"Settled: every line drawn", 0, 1000 * drawn, ...
                     1000 * drawn, 1000 * updated});
             end
             if isvalid(obj) && obj.hasWindow() && ~isinf(obj.IdleDelay)
-                % A legend measured before its text had a size: one step each
-                % time the timer fires, and never before MATLAB has drawn
-                % the legend, so new lines only make the timer fire again.
+                % A new legend may be measured before its text had a size.
+                % The timer cannot check that (it would have to read the
+                % position), so it has every one measured again: one step
+                % each time it fires, never before MATLAB has drawn it.
                 again = changed;
                 for k = 1:numel(obj.Views)
                     if isvalid(obj.Views{k})
@@ -1603,22 +1605,26 @@ classdef (Abstract) AppWindow < handle
             end
         end
 
+        function checkLegends(obj)
+            % After a drawnow in code: new legends measured before their
+            % text had a size are measured again.
+            for k = 1:numel(obj.Views)
+                if k <= numel(obj.Views) && isvalid(obj.Views{k})   % not if the window closed
+                    obj.Views{k}.checkLegend();
+                end
+            end
+        end
+
         function onIdle(obj, generation)
             try
                 % During an update: nothing; the update arms the timer
                 % again when it ends. A callback queued before the last
                 % stop or arm: nothing either.
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
-                    if patworks.app.internal.isResting()
-                        patworks.app.internal.tracePoint('idle acts');
-                        probe = patworks.app.internal.probeForced(obj.Figure, 'idle');
-                        obj.settleViews(false);
-                        clear probe
-                        patworks.app.internal.tracePoint('idle done');
-                        patworks.app.internal.isResting("drawn");
-                    else
-                        patworks.app.internal.tracePoint('idle waits');
+                    if patworks.app.internal.isDrawing()
                         obj.armIdle(0.2);
+                    else
+                        obj.settleViews(false);
                     end
                 end
             catch

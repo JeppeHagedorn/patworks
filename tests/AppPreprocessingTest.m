@@ -1182,73 +1182,50 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyFalse(other.NavigationPending);
         end
 
+        function timersNeverLayOutAPlot(testCase)
+            % A timer fires in the middle of other code, also in a drawnow.
+            % A callback that made MATLAB lay a plot out there (it read a
+            % DisplayName, or the position of a legend) stopped MATLAB for
+            % good. MarkedClean tells when an axes has been laid out.
+            [X, ~, y] = exampleSpectra();
+            inputs = {{X}, {X, y}, {X(1:8, :), 'Test', X(9:12, :)}};
+            for k = 1:numel(inputs)
+                app = testCase.launch(inputs{k}{:}, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
+                waitForLines(app);
+                pause(0.6);
+                laidOut = containers.Map('KeyType', 'double', 'ValueType', 'any');
+                [rawAxes, processedAxes] = plotAxes(app);
+                for ax = [rawAxes, processedAxes]
+                    listener = event.listener(ax, 'MarkedClean', @(~, ~) recordInto(laidOut, callers()));
+                    testCase.addTeardown(@() delete(listener));
+                end
+                app.addStep("SNV");
+                testCase.assertEqual(app.Views.Processed.Mode, "density");
+                waitForLines(app);
+                testCase.assertEqual(app.Views.Processed.Mode, "lines");
+                waited = tic;                      % the two steps of the new legend
+                while app.Views.Processed.needsLegendFit() && toc(waited) < 10
+                    pause(0.05);
+                end
+                testCase.assertFalse(app.Views.Processed.needsLegendFit());
+                stacks = string(values(laidOut));
+                testCase.assertNotEmpty(stacks, 'MATLAB lays the plots out, and says so.');
+                testCase.verifyFalse(any(contains(stacks, ["onIdle", "onNavigationTimer"])), ...
+                    strjoin(unique(stacks), newline));
+            end
+        end
+
         function timersWaitForALegend(testCase)
             % MATLAB also runs timers inside legend, on whichever window it
-            % works: every window waits. legend below is a stand-in that
-            % only asks, inside a timer, and pauses.
-            answers = containers.Map('KeyType', 'double', 'ValueType', 'any');
-            ask = @() recordInto(answers, patworks.app.internal.isDrawing());
-            asks = timer('StartDelay', 0.2, 'TimerFcn', @(~, ~) ask());
-            testCase.addTeardown(@() delete(asks));
-            start(asks);
-            legend(@() []);
-            testCase.assertEqual(double(answers.Count), 1);
-            testCase.verifyTrue(answers(1), 'In legend.');
-            start(asks);
-            pause(0.6);
-            testCase.assertEqual(double(answers.Count), 2);
-            testCase.verifyFalse(answers(2), 'In other code.');
-        end
-
-        function timersWaitForAnotherWindow(testCase)
-            % The idle timer of one window, due while another one works: a
-            % layout then stopped MATLAB for good, inside the drawnow of
-            % the other window (Linux).
+            % works: every window waits. legend below only pauses.
             [X, ~, ~] = exampleSpectra();
-            other = testCase.launch(X, Steps="MeanCenter");
-            modes = containers.Map('KeyType', 'double', 'ValueType', 'any');
             app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
             waitForLines(app);
-            listener = event.listener(other, 'Committed', ...
-                @(~, ~) pauseAndRecordMode(modes, app));
-            testCase.addTeardown(@() delete(listener));
             app.addStep("SNV");
-            other.commit();
-            testCase.assertEqual(double(modes.Count), 1);
-            testCase.verifyEqual(modes(1), "density", ...
-                'Nothing is drawn while the other window works.');
+            during = legend(@() app.Views.Processed.Mode);
+            testCase.verifyEqual(during, "density", 'Nothing is drawn while a legend is made.');
             waitForLines(app);
             testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'The timer tries again after it.');
-        end
-
-        function theIdleTimerWaitsForTheEndOfCode(testCase)
-            % A drawnow in someone's script is not on the call stack, so
-            % the timer draws only when no code runs, or in a uiwait.
-            [X, ~, ~] = exampleSpectra();
-            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
-            waitForLines(app);
-            testCase.assertEqual(app.Views.Processed.Mode, "lines", 'It draws in a uiwait.');
-            app.addStep("SNV");
-            pause(1.2);
-            testCase.verifyEqual(app.Views.Processed.Mode, "density", 'This test is running.');
-            app.settle();
-            testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'settle draws at once.');
-        end
-
-        function aTimerRestsAfterSomethingWasDrawn(testCase)
-            fig = figure(Visible='off');
-            testCase.addTeardown(@() delete(fig));
-            answers = containers.Map('KeyType', 'double', 'ValueType', 'any');
-            asks = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.2, 'TasksToExecute', 6, ...
-                'TimerFcn', @(~, ~) recordInto(answers, patworks.app.internal.isResting()));
-            testCase.addTeardown(@() delete(asks));
-            letTimersRun(fig, 0.1);      % the first uiwait may take a while
-            patworks.app.internal.isResting("drawn");
-            start(asks);
-            letTimersRun(fig, 4);
-            testCase.assertEqual(double(answers.Count), 6);
-            testCase.verifyFalse(answers(1), 'MATLAB may still be rendering it.');
-            testCase.verifyTrue(answers(6));
         end
 
         function colouringHoldsTheIdleTimer(testCase)
@@ -1287,11 +1264,11 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.assertEqual(app.Views.Processed.Mode, "density");
             waited = tic;
             while app.Views.Raw.Mode == "density" && toc(waited) < 10
-                letTimersRun(app.Figure, 0.1);
+                pause(0.05);
             end
             testCase.assertEqual(app.Views.Raw.Mode, "lines");
             logged = height(app.Timings);
-            letTimersRun(app.Figure, 1);
+            pause(0.6);
             app.settle();
             testCase.verifyEqual(height(app.Timings), logged, 'Nothing to settle: no row.');
             app.addStep("SNV");      % the spectra come back, and settle
@@ -1661,20 +1638,20 @@ function value = legend(read)
     value = read();
 end
 
+function names = callers()
+    calls = dbstack(1);
+    names = strjoin({calls.name}, ' < ');
+end
+
 function pauseAndRecord(calls)
     pause(0.6);
     calls(double(calls.Count) + 1) = true;
 end
 
-function pauseAndRecordMode(modes, app)
-    pause(0.6);
-    modes(double(modes.Count) + 1) = app.Views.Processed.Mode;
-end
-
 function waitForLines(app)
     deadline = tic;
     while (app.Views.Raw.Mode == "density" || app.Views.Processed.Mode == "density") && toc(deadline) < 10
-        letTimersRun(app.Figure, 0.1);
+        pause(0.05);
     end
 end
 

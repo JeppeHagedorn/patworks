@@ -1571,7 +1571,6 @@ classdef Workbench < patworks.app.internal.AppWindow
             stopwatch = tic;
             obj.drawSummary();
             drawnow;
-            patworks.app.internal.isResting("drawn");
             obj.PlotsSeconds = toc(stopwatch);
         end
     end

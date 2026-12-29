@@ -1,23 +1,21 @@
 function tf = isDrawing()
-%isDrawing - Whether a timer interrupted code that is known to draw
+%isDrawing - Whether MATLAB is taking a picture or making a legend right now
 %   TF = patworks.app.internal.isDrawing(), called by the callback of a
-%   timer, is true when the timer interrupted code of PATworks (this
-%   window or another one) or one of the functions exportapp,
-%   exportgraphics, copygraphics, getframe, print, saveas, legend and
-%   colorbar, whoever called it. The timer then starts again a little
-%   later: what it does could disturb the drawing.
+%   timer, is true when the timer fired inside exportapp, exportgraphics,
+%   copygraphics, getframe, print or saveas, or inside legend or colorbar:
+%   MATLAB runs timers while it waits in these functions, and their names
+%   are then on the call stack, whichever window the function works on.
 %
-%   It does not see a drawnow in other code, which is not on the call
-%   stack. That is enough for a callback that makes MATLAB draw nothing
-%   itself, such as nativeNavigation. One that draws, or that reads a
-%   position or a name of a plot, asks patworks.app.internal.isResting.
+%   A picture taken then could show a half-changed window, and MATLAB does
+%   not expect other graphics to change inside legend. So every timer of a
+%   window asks this first, and starts again a little later while it is
+%   true. It does not see a drawnow, which is not on the call stack: what
+%   keeps a timer from stopping MATLAB there is that its callback only sets
+%   properties (see AppWindow).
 %
-%   See also patworks.app.internal.isResting,
-%       patworks.app.internal.AppWindow, dbstack
+%   See also patworks.app.internal.AppWindow, dbstack
 
-    calls = patworks.app.internal.interruptedCalls();
-    package = fileparts(fileparts(fileparts(mfilename('fullpath'))));
-    tf = any(startsWith({calls.file}, [package, filesep])) || any(ismember({calls.name}, ...
-        {'exportapp', 'exportgraphics', 'copygraphics', 'getframe', 'print', 'saveas', ...
-        'legend', 'colorbar'}));
+    calls = dbstack;
+    tf = any(ismember({calls.name}, {'exportapp', 'exportgraphics', 'copygraphics', ...
+        'getframe', 'print', 'saveas', 'legend', 'colorbar'}));
 end

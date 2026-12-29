@@ -35,7 +35,7 @@ function report = renderAppGallery(options)
     %   Build timings are those of the first size.
     %
     %   Layout check: the window is captured (exportapp), then drawn and
-    %   captured again every 0.3 s until four comparisons in a row match in
+    %   captured again every 0.2 s until four comparisons in a row match in
     %   the plot area (at most 0.5 % of its pixels differ) and 3 s have
     %   passed since the last change; the last one is saved. A hidden
     %   window lays out asynchronously, so a first change is normal, and an
@@ -440,8 +440,8 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
 end
 
 function [stable, settleMs, image, exportMs, note, pane, checks] = waitForStableWindow(name, fig, folder, requested)
-    % Capture the window (exportapp), then repeat (drawnow, 0.3 s in which
-    % the window's timers work, capture) until layoutVerdict, with its defaults, calls the plot area
+    % Capture the window (exportapp), then repeat (drawnow, pause 0.2 s,
+    % capture) until layoutVerdict, with its defaults, calls the plot area
     % (the panel tagged PlotArea, else the whole window) stable: four
     % matches in a row and 3 s of quiet. A hidden window lays out
     % asynchronously, so a first difference is normal, and an intermediate
@@ -475,7 +475,7 @@ function [stable, settleMs, image, exportMs, note, pane, checks] = waitForStable
     checks = struct('Changes', zeros(1, 0), 'Seconds', zeros(1, 0));
     while true
         drawnow;
-        letTimersRun(fig, 0.3);
+        pause(0.2);
         [image, exportMs] = captureWindow(fig, file);
         [~, changed] = sameImage(cropTo(previous, region), cropTo(image, region));
         checks.Changes(end+1) = changed;

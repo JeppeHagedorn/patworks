@@ -283,7 +283,7 @@ writes to `artifacts/app-gallery/`:
 | `index.html` | Contact sheet of all of the above |
 
 The window is captured with `exportapp`, then drawn and captured again every
-0.3 s until four comparisons in a row match in the plot area and 3 s have
+0.2 s until four comparisons in a row match in the plot area and 3 s have
 passed since the last change (`tools/layoutVerdict.m`; an intermediate layout,
 with legend boxes at a placeholder size, can hold for a few captures). The
 `_plots.png` image is cut from the same capture. `exportgraphics` is used
