@@ -158,7 +158,7 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(string(func2str(last.ItemHitFcn)), "defaultItemHitCallback"));
         end
 
-        function aNewLegendIsMeasuredAgainOnce(testCase)
+        function aLegendWithNewTextIsMeasuredAgain(testCase)
             % The height itself is not tested: hidden windows on Linux
             % measure text with a stand-in.
             [X, axisValues] = exampleSpectra(12, 100);
@@ -168,36 +168,24 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             v.showAllLines(true);
             drawnow;
             lgd = v.Axes.Legend;
-            size_ = lgd.FontSize;
-            % The timer's two steps.
-            testCase.verifyTrue(v.needsLegendFit());
-            v.fitLegend();
-            testCase.verifyEqual(lgd.FontSize, size_ + 1, AbsTol=1e-9);
-            testCase.verifyTrue(v.needsLegendFit(), 'The text still has to get its size back.');
-            v.fitLegend();
-            testCase.verifyEqual(lgd.FontSize, size_, AbsTol=1e-9);
-            testCase.verifyFalse(v.needsLegendFit());
-            v.fitLegend();
-            testCase.verifyEqual(lgd.FontSize, size_, AbsTol=1e-9);
-            testCase.verifySameHandle(v.Axes.Legend, lgd);
-
-            % What code does after a drawnow, whatever the height.
-            for height_ = [1, Inf]
-                v.markExcluded(3 + isinf(height_));
-                v.markExcluded(zeros(1, 0));
-                testCase.verifyTrue(v.needsLegendFit(), 'A new legend is checked anew.');
+            texts = lgd.String;
+            steps = 0;
+            while v.needsLegendFit() && steps < 20
+                v.fitLegend();
                 drawnow;
-                v.checkLegend(height_);
-                testCase.verifyFalse(v.needsLegendFit());
-                testCase.verifyEqual(v.Axes.Legend.FontSize, size_, AbsTol=1e-9);
+                steps = steps + 1;
             end
+            testCase.verifyEqual(steps, 6);
+            testCase.verifySameHandle(v.Axes.Legend, lgd);
+            testCase.verifyEqual(lgd.String, texts);
+            testCase.verifyEqual(string(lgd.NumColumnsMode), "auto");
+            v.fitLegend();      % nothing left to do
+            testCase.verifyEqual(string(lgd.NumColumnsMode), "auto");
 
-            % Between the timer's two steps.
             v.markExcluded(3);
-            v.fitLegend();
-            v.checkLegend();
-            testCase.verifyFalse(v.needsLegendFit());
-            testCase.verifyEqual(v.Axes.Legend.FontSize, size_, AbsTol=1e-9);
+            testCase.verifyTrue(v.needsLegendFit(), 'Another text.');
+            v.markExcluded(zeros(1, 0));
+            testCase.verifyFalse(v.needsLegendFit(), 'A text the view has shown before.');
         end
 
         function aSpikeAtOneVariableIsRankedAtypical(testCase)

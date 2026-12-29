@@ -15,8 +15,9 @@ classdef (Abstract) AppWindow < handle
     %   - MATLAB's own plot navigation on every data plot: the axes
     %     toolbar (zoom, pan, restore view, data tips) and the default
     %     interactions (scroll or pinch to zoom, drag to pan), put on
-    %     right after the first frame; the view is never part of the state (nativeNavigation), and a redraw with new
-    %     limits makes them the view Restore View returns to (rememberView);
+    %     right after the first frame; the view is never part of the state
+    %     (nativeNavigation), and a redraw with new limits makes them the
+    %     view Restore View returns to (rememberView);
     %   - one idle coordinator for every spectra view of the window: an
     %     edit shows the views whose spectra changed in their fast density
     %     view, and IdleDelay seconds after the last edit one timer settles
@@ -77,8 +78,9 @@ classdef (Abstract) AppWindow < handle
     %   measuring text, that stops MATLAB for good (R2026b on Linux).
     %   Reading a position, the limits, a DisplayName, or the font size or
     %   entries of a legend does, and so can setting up MATLAB's own
-    %   navigation (nativeNavigation). The test theIdleTimerNeverUpdatesAPlot of
-    %   AppPreprocessingTest watches the reads.
+    %   navigation (nativeNavigation). The test
+    %   theIdleTimerNeverUpdatesAPlot of AppPreprocessingTest watches the
+    %   reads.
     %
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
@@ -849,7 +851,6 @@ classdef (Abstract) AppWindow < handle
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
                 drawnow;
-                obj.checkLegends();
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
                 % A redraw with new limits (set by the window, or automatic
                 % limits of new data) drops the view MATLAB stored at the
@@ -1529,26 +1530,22 @@ classdef (Abstract) AppWindow < handle
                     changed = true;
                 end
             end
-            if render && ~changed && any(cellfun(@(v) isvalid(v) && v.needsLegendFit(), obj.Views))
-                drawnow;                 % between two steps of the timer
-                obj.checkLegends();
-            end
             if changed
                 updated = toc(stopwatch);
                 drawn = updated;
                 if render
                     drawnow;
-                    obj.checkLegends();
                     drawn = toc(stopwatch);
                 end
                 obj.logTiming({"Settled: every line drawn", 0, 1000 * drawn, ...
                     1000 * drawn, 1000 * updated});
             end
             if isvalid(obj) && obj.hasWindow() && ~isinf(obj.IdleDelay)
-                % A new legend may be measured before its text had a size.
+                % A new legend may be laid out before its text had a size.
                 % The timer cannot check that (it would have to read the
-                % position), so it has every one measured again: one step
-                % each time it fires, never before MATLAB has drawn it.
+                % position), so it has every one with new text measured
+                % again: one step each time it fires, never before MATLAB
+                % has drawn it.
                 again = changed;
                 for k = 1:numel(obj.Views)
                     if isvalid(obj.Views{k})
@@ -1560,16 +1557,6 @@ classdef (Abstract) AppWindow < handle
                 end
                 if again
                     obj.armIdle(min(obj.IdleDelay, 0.2));
-                end
-            end
-        end
-
-        function checkLegends(obj)
-            % After a drawnow in code: new legends measured before their
-            % text had a size are measured again.
-            for k = 1:numel(obj.Views)
-                if k <= numel(obj.Views) && isvalid(obj.Views{k})   % not if the window closed
-                    obj.Views{k}.checkLegend();
                 end
             end
         end

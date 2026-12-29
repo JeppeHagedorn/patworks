@@ -1189,7 +1189,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 testCase.assertEqual(app.Views.Processed.Mode, "density");
                 waitForLines(app);
                 testCase.assertEqual(app.Views.Processed.Mode, "lines");
-                waited = tic;                      % the two steps of the new legend
+                waited = tic;                      % the steps of a new legend
                 while app.Views.Processed.needsLegendFit() && toc(waited) < 10
                     pause(0.05);
                 end
