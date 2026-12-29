@@ -29,6 +29,7 @@ classdef RunningTestPlugin < matlab.unittest.plugins.TestRunnerPlugin
                 fprintf(id, '%s\nstarted %s UTC\n', pluginData.Name, started);
                 fclose(id);
             end
+            patworks.app.internal.tracePoint(['TEST ', char(pluginData.Name)]);
             runTest@matlab.unittest.plugins.TestRunnerPlugin(plugin, pluginData);
         end
     end

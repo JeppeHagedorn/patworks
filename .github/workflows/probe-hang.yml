@@ -1,0 +1,50 @@
+name: Probe hang (temporary)
+on:
+  push:
+    branches: ['claude/nifty-curie-afoa6f']
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.v }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [shard-stat-new-1, shard-stat-new-2, shard-base-new-1, test-stat-new-1, test-stat-new-2, test-stat-new-3, test-base-new-1, test-base-new-2, test-base-new-3, class-stat-new-1, class-base-new-1, script-base-new-1, script-base-new-2, script-base-new-3, script-base-new-4, script-base-app-1, script-base-app-2, script-base-app-3, files-base-new-1]
+    env:
+      PATWORKS_TRACE: ${{ github.workspace }}/probe-out/trace.txt
+      PATWORKS_PROBE_FIX: ${{ contains(matrix.v, '-app-') && 'app' || '' }}
+      V: ${{ matrix.v }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+          products: ${{ contains(matrix.v, '-stat-') && 'Statistics_and_Machine_Learning_Toolbox' || '' }}
+      - run: |
+          sudo apt-get install -y gdb >/dev/null; gdb --version | head -1
+          mkdir -p probe-out artifacts/probe
+          nohup bash tools/probeWatch.sh probe-out "${V%%-*}" > probe-out/watch.log 2>&1 &
+      - name: Tests
+        continue-on-error: true
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools'); v = string(getenv('V'));
+            if startsWith(v, "shard"), ciValidate(Profile="probe", Shard=4, ShardCount=4);
+            elseif startsWith(v, "files"), patworks.setup; addpath('tests');
+            disp(table(runtests("tests/"+["AppPreprocessingTest","AppWorkbenchTest","AppWindowTest","AppDataTest","AppPredictTest","AppCompareTest","AppSpectraViewTest"]+".m")));
+            else, probeHang(extractBefore(v, "-"), 22); end
+      - if: always()
+        run: |
+          sleep 2; cat probe-out/verdict.txt || echo NO-VERDICT
+          grep -c 'navigation timer' probe-out/trace.txt; grep -c 'idle timer' probe-out/trace.txt
+          sudo chown -R "$USER" probe-out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'probe-${{ matrix.v }}', path: probe-out/}

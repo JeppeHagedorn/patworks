@@ -845,7 +845,9 @@ classdef (Abstract) AppWindow < handle
                 obj.phase("other updates");
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
+                patworks.app.internal.tracePoint('drawnow');
                 drawnow;
+                patworks.app.internal.tracePoint('drawn');
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
                 % A redraw with new limits (set by the window, or automatic
                 % limits of new data) drops the view MATLAB stored at the
@@ -1365,7 +1367,9 @@ classdef (Abstract) AppWindow < handle
                 rmappdata(obj.Figure, 'PATworksNavigationDeferred');
             end
             found = findall(obj.Layout.Plots, 'Type', 'axes');
+            patworks.app.internal.tracePoint('navigation begins');
             patworks.app.internal.nativeNavigation(found);
+            patworks.app.internal.tracePoint('navigation done');
         end
 
         function deferNavigation(obj, delay)
@@ -1605,7 +1609,9 @@ classdef (Abstract) AppWindow < handle
                     if patworks.app.internal.isDrawing()
                         obj.armIdle(0.2);
                     else
+                        patworks.app.internal.tracePoint('idle acts');
                         obj.settleViews(false);
+                        patworks.app.internal.tracePoint('idle done');
                     end
                 end
             catch
