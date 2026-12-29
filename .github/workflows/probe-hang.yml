@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [shard-stat-new-1, shard-stat-new-2, shard-base-new-1, test-stat-new-1, test-base-new-1, test-base-new-2, test-base-new-3, class-base-new-1, idle-base-new-1, idle-base-new-2, idle-base-new-3, idle-base-new-4, idle-base-new-5, script-base-new-1, script-base-new-2, script-base-new-3, script-base-new-4, files-base-new-1, gallery-base-new-1, legend-base-new-1]
+        v: [legend_font1-base-1, legend_font1-base-2, legend_font3-base-1, legend_font3-base-2, legend_cols1-base-1, legend_cols1-base-2, legend_cols3-base-1, legend_cols3-base-2, legend_none-base-1, legend_none-base-2]
     env:
       PATWORKS_TRACE: ${{ github.workspace }}/probe-out/trace.txt
       PATWORKS_PROBE_FIX: ${{ contains(matrix.v, '-app-') && 'app' || '' }}
@@ -40,7 +40,7 @@ jobs:
             elseif startsWith(v, "gallery"), patworks.setup; disp(table(runtests("tests/AppGalleryTest.m")));
             elseif startsWith(v, "files"), patworks.setup; addpath('tests');
             disp(table(runtests("tests/"+["AppPreprocessingTest","AppWorkbenchTest","AppWindowTest","AppDataTest","AppPredictTest","AppCompareTest","AppSpectraViewTest","AppModelTest","AppResponseSurfaceTest"]+".m")));
-            else, probeHang(extractBefore(v, "-"), 22); end
+            else, probeHang(extractBefore(v, "_"), 22); end
       - if: always()
         run: |
           sleep 2; cat probe-out/verdict.txt || echo NO-VERDICT

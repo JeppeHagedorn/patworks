@@ -238,6 +238,7 @@ classdef SpectraView < handle
         Legend = gobjects(0)
         LegendKeys = gobjects(1, 0)   % Entries the legend was made with, and their text
         LegendNames = strings(0, 1)
+        Pairs = 0
         LegendIsNew (1,1) logical = false    % Not checked yet (checkLegend, fitLegend)
         LegendLarger (1,1) logical = false   % Its text is one point larger until the next fitLegend
         LinesCurrent (1,1) logical = false
@@ -525,12 +526,27 @@ classdef SpectraView < handle
             if ~obj.needsLegendFit()
                 return
             end
+            [~, kind] = strtok(getenv('V'), '_'); kind = extractBefore(string(kind(2:end)) + "-", "-");
+            n = numel(obj.LegendKeys);
             if obj.LegendLarger
-                obj.Legend.FontSize = legendSize();
+                switch kind
+                    case {"cols1", "cols3"}, obj.Legend.NumColumns = n;
+                    case "none"
+                    otherwise, obj.Legend.FontSize = legendSize();
+                end
+                obj.Pairs = obj.Pairs + 1;
             else
-                obj.Legend.FontSize = legendSize() + 1;
+                switch kind
+                    case {"cols1", "cols3"}, obj.Legend.NumColumns = n + 1;
+                    case "none"
+                    otherwise, obj.Legend.FontSize = legendSize() + 1;
+                end
             end
             obj.LegendLarger = ~obj.LegendLarger;
+            if ~obj.LegendLarger && endsWith(kind, "3") && obj.Pairs < 3
+                obj.LegendIsNew = true;
+                return
+            end
             obj.LegendIsNew = false;
         end
 
@@ -548,18 +564,14 @@ classdef SpectraView < handle
             if ~obj.needsLegendFit()
                 return
             end
-            if ~obj.LegendLarger         % else the timer has done this half
+            obj.LegendLarger = false; obj.LegendIsNew = false;
+            for attempt = 1:3
                 box = getpixelposition(obj.Legend);
-                if box(4) <= maxHeight
-                    obj.LegendIsNew = false;
-                    return
-                end
-                obj.fitLegend();
-                drawnow;
-            end
-            if isvalid(obj) && isvalid(obj.Legend)   % else the window closed meanwhile
-                obj.fitLegend();
-                drawnow;
+                if box(4) <= maxHeight, return, end
+                obj.Legend.FontSize = legendSize() + 1; drawnow;
+                if ~isvalid(obj) || ~isvalid(obj.Legend), return, end
+                obj.Legend.FontSize = legendSize(); drawnow;
+                if ~isvalid(obj) || ~isvalid(obj.Legend), return, end
             end
         end
 
@@ -1460,7 +1472,7 @@ classdef SpectraView < handle
                 patworks.app.internal.AppTheme.styleLegend(obj.Legend, patworks.plotting.Style.LegendFontSize);
                 obj.LegendKeys = keys;
                 obj.LegendNames = names;
-                obj.LegendIsNew = true;
+                obj.LegendIsNew = true; obj.Pairs = 0;
                 obj.LegendLarger = false;
                 if obj.Prompt ~= ""
                     obj.Legend.Visible = 'off';

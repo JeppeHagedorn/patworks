@@ -17,16 +17,23 @@ function probeHang(mode, minutes)
     end
     since = tic; pass = 0;
     if mode == "legend"
-        X = cumsum(randn(60, 200), 2); high = zeros(1, 4); y = randn(60, 1);
+        X = cumsum(randn(60, 200), 2); y = randn(60, 1); high = zeros(1, 7);
         while toc(since) < 60 * 12
-            app = patworks.app.Preprocessing(X, y, Steps="MeanCenter", LineBudget=1000, IdleDelay=0.3, Visible="off");
-            pause(1.5); high(1) = high(1) + tooHigh(app);
-            app.addStep("SNV"); drawnow; high(2) = high(2) + tooHigh(app);
-            pause(1.5); high(3) = high(3) + tooHigh(app);
-            exportapp(app.Figure, fullfile(folder, 'x.png')); high(4) = high(4) + tooHigh(app);
-            delete(app); pass = pass + 1;
+            for budget = [1000 1e6]           % density views, and lines from the start
+                app = patworks.app.Preprocessing(X, y, Steps="MeanCenter", LineBudget=budget, IdleDelay=0.3, Visible="off");
+                k = 1 + 3 * (budget > 1e5);
+                high(k) = high(k) + tooHigh(app); pause(3);
+                high(k+1) = high(k+1) + tooHigh(app);
+                if k == 1
+                    app.addStep("SNV"); drawnow; pause(2.5); high(3) = high(3) + tooHigh(app);
+                else
+                    app.highlightSpectrum(5); high(6) = high(6) + tooHigh(app); pause(1); high(7) = high(7) + tooHigh(app);
+                end
+                delete(app);
+            end
+            pass = pass + 1;
         end
-        fprintf('LEGENDS %d windows (2 legends each), too high: open %d, edited %d, settled %d, exported %d\n', pass, high);
+        fprintf('LEGENDS %s: %d windows of 2 legends each; density: opened %d, settled %d, edited and settled %d; lines: opened %d, later %d, selected %d, later %d\n', getenv('V'), pass, high);
         return
     end
     if mode == "script"
