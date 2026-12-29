@@ -247,6 +247,7 @@ classdef (Abstract) AppWindow < handle
             if obj.hasWindow()
                 delete(obj.Figure);
             end
+            patworks.app.internal.tracePoint('deleted');
         end
 
         function settle(obj)
@@ -706,8 +707,10 @@ classdef (Abstract) AppWindow < handle
             %   tic STARTED as StartupSeconds.
             try
                 obj.refreshView("opened", 0, obj.OpenBudgetMs);
+                patworks.app.internal.tracePoint('show');
                 obj.Figure.Visible = char(visible);
                 drawnow;
+                patworks.app.internal.tracePoint('shown');
             catch problem
                 delete(obj);
                 rethrow(problem);
@@ -719,6 +722,7 @@ classdef (Abstract) AppWindow < handle
             % once the pointer is on a plot).
             obj.PlotAxes = reshape(findall(obj.Layout.Plots, 'Type', 'axes'), 1, []);
             obj.deferNavigation();
+            patworks.app.internal.tracePoint('deferred');
             obj.StartupSeconds = toc(started);
             obj.setStatus(sprintf('Opened in %.1f s. Press F1 for shortcuts.', obj.StartupSeconds));
             if obj.SizeNote ~= ""
@@ -826,6 +830,7 @@ classdef (Abstract) AppWindow < handle
                 plots = obj.PlotAxes;             % draw may add plots (plotsAdded)
                 views = viewKeys(plots);          % the limits before the redraw
                 obj.PhaseStart = tic;
+                patworks.app.internal.tracePoint('draw');
                 obj.draw();
                 obj.Chrome.Undo.Enable = matlab.lang.OnOffSwitchState(obj.CanUndo);
                 obj.Chrome.Redo.Enable = matlab.lang.OnOffSwitchState(obj.CanRedo);
@@ -843,7 +848,9 @@ classdef (Abstract) AppWindow < handle
                 obj.phase("other updates");
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
+                patworks.app.internal.tracePoint('drawnow');
                 drawnow;
+                patworks.app.internal.tracePoint('drawn');
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
                 % A redraw with new limits (set by the window, or automatic
                 % limits of new data) drops the view MATLAB stored at the
@@ -1363,7 +1370,9 @@ classdef (Abstract) AppWindow < handle
                 rmappdata(obj.Figure, 'PATworksNavigationDeferred');
             end
             found = findall(obj.Layout.Plots, 'Type', 'axes');
+            patworks.app.internal.tracePoint('navigation begins');
             patworks.app.internal.nativeNavigation(found);
+            patworks.app.internal.tracePoint('navigation done');
         end
 
         function deferNavigation(obj, delay)
@@ -1392,7 +1401,8 @@ classdef (Abstract) AppWindow < handle
                 if obj.Busy > 0
                     return   % endBusy does it once the update in progress ends
                 end
-                if patworks.app.internal.isDrawing()
+                patworks.app.internal.tracePoint('navigation timer');
+                if patworks.app.internal.isDrawing() || patworks.app.internal.insideApp()
                     obj.deferNavigation(0.2);
                     return
                 end
@@ -1600,10 +1610,12 @@ classdef (Abstract) AppWindow < handle
                 % again when it ends. A callback queued before the last
                 % stop or arm: nothing either.
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
-                    if patworks.app.internal.isDrawing()
+                    patworks.app.internal.tracePoint('idle timer');
+                    if patworks.app.internal.isDrawing() || patworks.app.internal.insideApp()
                         obj.armIdle(0.2);
                     else
                         obj.settleViews(false);
+                        patworks.app.internal.tracePoint('idle done');
                     end
                 end
             catch
@@ -1624,6 +1636,7 @@ classdef (Abstract) AppWindow < handle
         end
 
         function releaseParts(obj)
+            patworks.app.internal.tracePoint('release');
             obj.stopIdle();   % a callback already queued draws nothing any more
             obj.NavigationPending = false;
             obj.releaseNavigationTimer();

@@ -1,0 +1,50 @@
+name: Probe hang (temporary)
+on:
+  push:
+    branches: ['claude/nifty-curie-afoa6f']
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.v }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [shard-stat-now-1, shard-stat-now-2, shard-stat-now-3, shard-stat-now-4, shard-stat-now-5, shard-stat-fix-1, shard-stat-fix-2, shard-stat-fix-3,
+            test-stat-now-1, test-stat-now-2, test-stat-now-3, test-stat-now-4, test-base-now-1, test-base-now-2, test-stat-fix-1, test-stat-fix-2, test-stat-fix-3,
+            class-stat-now-1, class-stat-now-2, class-stat-now-3]
+    env:
+      PATWORKS_TRACE: ${{ github.workspace }}/probe-out/trace.txt
+      PATWORKS_PROBE_FIX: ${{ contains(matrix.v, '-fix-') && '1' || '' }}
+      V: ${{ matrix.v }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+          products: ${{ contains(matrix.v, '-stat-') && 'Statistics_and_Machine_Learning_Toolbox' || '' }}
+      - run: |
+          sudo apt-get install -y gdb >/dev/null; gdb --version | head -1
+          mkdir -p probe-out artifacts/probe
+          nohup bash tools/probeWatch.sh probe-out "${V%%-*}" > probe-out/watch.log 2>&1 &
+      - name: Tests
+        continue-on-error: true
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools'); v = string(getenv('V'));
+            if startsWith(v, "shard"), ciValidate(Profile="probe", RequireStatistics=true, Shard=4, ShardCount=4);
+            else, probeHang(extractBefore(v, "-"), 22); end
+      - if: always()
+        run: |
+          sleep 2; cat probe-out/verdict.txt || echo NO-VERDICT
+          grep -c 'navigation timer' probe-out/trace.txt; grep -c 'idle timer' probe-out/trace.txt
+          sudo chown -R "$USER" probe-out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'probe-${{ matrix.v }}', path: probe-out/}
