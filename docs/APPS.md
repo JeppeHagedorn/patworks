@@ -467,7 +467,8 @@ the interactions off while it is on, so a drag cuts a range; the toolbar
 still zooms. The view is never part of a window's state: zooming changes
 neither `result(app)`, `generateCode(app)` nor `Restore`, and undo skips
 it. To open sooner, a window puts the toolbar and interactions on its
-plots at the first idle moment after its first frame is shown, not while
+plots at the first idle moment after its first frame is shown (for a window
+opened during a run in another one, when that run ends), not while
 it is built (`StartupSeconds` ends at the first frame); the help overlay
 is likewise built the first time it is shown. A spectra plot fits its
 vertical range to the spectra in the visible
@@ -533,8 +534,9 @@ has at most `LineBudget` values (spectra × points, default 2e5; the beer data,
 - only a plot whose spectra changed switches: the raw spectra stay as they
   are while you edit the recipe;
 - `IdleDelay` seconds (default 0.7) after the last edit one timer of the
-  window draws every line in every plot at once (`settle(app)` does it
-  now).
+  window draws every line in every plot at once. While code runs, for
+  example a cross-validation in another window or a script that pauses, it
+  waits until that has ended; `settle(app)` draws the lines now.
 
 The line under each plot's title says which view is shown. Tick **Draw every line
 while editing** (`showAllLines(app, true)`; offered only above the budget)

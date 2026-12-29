@@ -21,8 +21,9 @@ classdef (Abstract) AppWindow < handle
     %     limits makes them the view Restore View returns to (rememberView);
     %   - one idle coordinator for every spectra view of the window: an
     %     edit shows the views whose spectra changed in their fast density
-    %     view, and IdleDelay seconds after the last edit one timer settles
-    %     every view (all lines), without a drawnow of its own;
+    %     view, and IdleDelay seconds after the last edit, once no code
+    %     runs, one timer settles every view (all lines), without a
+    %     drawnow of its own;
     %   - a primary action that fires the Committed event with result(),
     %     "Copy as code" with generateCode(), and a clean close;
     %   - a blocking pick for the command line: a subclass's static pick
@@ -71,9 +72,9 @@ classdef (Abstract) AppWindow < handle
     %   spectra views with addView, and ends with showWindow. Its static
     %   pick calls waitForResult on a new window. A method that draws
     %   before it calls transact or refreshView holds beginBusy, so that no
-    %   timer of the window draws in the middle of it. A new timer asks
-    %   patworks.app.internal.isDrawing before it does anything, for the
-    %   other windows and for code outside the windows.
+    %   timer of the window draws in the middle of it. A new timer that
+    %   draws, or only reads a position, asks patworks.app.internal.isResting
+    %   first: it can otherwise stop MATLAB for good.
     %
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
@@ -846,6 +847,7 @@ classdef (Abstract) AppWindow < handle
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
                 drawnow;
+                patworks.app.internal.isResting("drawn");
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
                 % A redraw with new limits (set by the window, or automatic
                 % limits of new data) drops the view MATLAB stored at the
@@ -1366,6 +1368,7 @@ classdef (Abstract) AppWindow < handle
             end
             found = findall(obj.Layout.Plots, 'Type', 'axes');
             patworks.app.internal.nativeNavigation(found);
+            patworks.app.internal.isResting("drawn");
         end
 
         function deferNavigation(obj, delay)
@@ -1602,10 +1605,11 @@ classdef (Abstract) AppWindow < handle
                 % again when it ends. A callback queued before the last
                 % stop or arm: nothing either.
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
-                    if patworks.app.internal.isDrawing()
-                        obj.armIdle(0.2);
-                    else
+                    if patworks.app.internal.isResting()
                         obj.settleViews(false);
+                        patworks.app.internal.isResting("drawn");
+                    else
+                        obj.armIdle(0.2);
                     end
                 end
             catch

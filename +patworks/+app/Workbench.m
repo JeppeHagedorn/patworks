@@ -190,7 +190,6 @@ classdef Workbench < patworks.app.internal.AppWindow
         SummaryKey = []           % What the Summary plots show (summaryPlotKey and the curve)
         Opening (1,1) logical = false       % The first frame is being drawn
         PlotsPending (1,1) logical = false  % Summary plots left out of the first frame
-        PlotTimer = []            % Draws them just after the window shows
     end
 
     methods
@@ -260,13 +259,12 @@ classdef Workbench < patworks.app.internal.AppWindow
                 obj.setStatus("No data yet: press Import… to read spectra from a file.");
             end
             if obj.PlotsPending
-                obj.startPlotTimer(0.05);
+                obj.guarded(@() obj.drawPendingPlots());   % the window shows already
             end
         end
 
         function delete(obj)
             %DELETE - Close the stage windows, then the workbench
-            obj.stopPlotTimer();
             obj.closeChildren();
         end
 
@@ -278,7 +276,6 @@ classdef Workbench < patworks.app.internal.AppWindow
             if ~isvalid(obj)
                 return
             end
-            obj.stopPlotTimer();
             obj.closeChildren();
             close@patworks.app.internal.AppWindow(obj);
         end
@@ -1548,13 +1545,12 @@ classdef Workbench < patworks.app.internal.AppWindow
                 return
             end
             if show && obj.Opening
-                % The plots are drawn just after the window shows (the
+                % The constructor draws them once the window shows (the
                 % first frame stays as quick as without them).
                 obj.PlotsPending = true;
                 return
             end
             obj.SummaryKey = drawn;
-            obj.PlotsPending = false;   % the timer has nothing left to draw
             if show && isempty(obj.UI.SummaryPlots)
                 obj.UI.SummaryPlots = buildSummaryPlots(obj.UI.SummaryPage);
             end
@@ -1575,39 +1571,8 @@ classdef Workbench < patworks.app.internal.AppWindow
             stopwatch = tic;
             obj.drawSummary();
             drawnow;
+            patworks.app.internal.isResting("drawn");
             obj.PlotsSeconds = toc(stopwatch);
-        end
-
-        function startPlotTimer(obj, delay)
-            % One shot: the timer deletes itself after it.
-            obj.PlotTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', delay, ...
-                'Tag', 'PATworksWorkbenchPlots', 'Name', 'PATworksWorkbenchPlots', ...
-                'TimerFcn', @(~, ~) obj.onPlotTimer(), 'StopFcn', @(t, ~) delete(t));
-            start(obj.PlotTimer);
-        end
-
-        function onPlotTimer(obj)
-            if ~isvalid(obj)
-                return
-            end
-            if obj.PlotsPending && obj.hasWindow() && patworks.app.internal.isDrawing()
-                obj.startPlotTimer(0.2);
-            else
-                obj.guarded(@() obj.drawPendingPlots());
-            end
-        end
-
-        function stopPlotTimer(obj)
-            plotTimer = obj.PlotTimer;
-            obj.PlotTimer = [];
-            if ~isempty(plotTimer) && isvalid(plotTimer)
-                try
-                    stop(plotTimer);
-                    delete(plotTimer);
-                catch
-                    % Deleted already (its own callback ran last).
-                end
-            end
         end
     end
 end

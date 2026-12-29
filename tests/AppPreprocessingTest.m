@@ -1184,15 +1184,20 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
 
         function timersWaitForALegend(testCase)
             % MATLAB also runs timers inside legend, on whichever window it
-            % works: every window waits. legend below only pauses.
-            [X, ~, ~] = exampleSpectra();
-            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
-            waitForLines(app);
-            app.addStep("SNV");
-            during = legend(@() app.Views.Processed.Mode);
-            testCase.verifyEqual(during, "density", 'Nothing is drawn while a legend is made.');
-            waitForLines(app);
-            testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'The timer tries again after it.');
+            % works: every window waits. legend below is a stand-in that
+            % only asks, inside a timer, and pauses.
+            answers = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            ask = @() recordInto(answers, patworks.app.internal.isDrawing());
+            asks = timer('StartDelay', 0.2, 'TimerFcn', @(~, ~) ask());
+            testCase.addTeardown(@() delete(asks));
+            start(asks);
+            legend(@() []);
+            testCase.assertEqual(double(answers.Count), 1);
+            testCase.verifyTrue(answers(1), 'In legend.');
+            start(asks);
+            pause(0.6);
+            testCase.assertEqual(double(answers.Count), 2);
+            testCase.verifyFalse(answers(2), 'In other code.');
         end
 
         function timersWaitForAnotherWindow(testCase)
@@ -1216,32 +1221,34 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'The timer tries again after it.');
         end
 
-        function aTimerWaitsUntilCodeStaysAtOneLine(testCase)
-            % isDrawing in a timer: true when the timer finds other code
-            % at a new line, false once that code has paused there.
-            answers = containers.Map('KeyType', 'double', 'ValueType', 'any');
-            asks = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.2, 'TasksToExecute', 5, ...
-                'TimerFcn', @(~, ~) recordInto(answers, patworks.app.internal.isDrawing()));
-            testCase.addTeardown(@() delete(asks));
-            start(asks);
-            pause(3);
-            testCase.assertEqual(double(answers.Count), 5);
-            testCase.verifyTrue(answers(1), 'The code has only just come to this line.');
-            testCase.verifyFalse(answers(5), 'It pauses there.');
+        function theIdleTimerWaitsForTheEndOfCode(testCase)
+            % A drawnow in someone's script is not on the call stack, so
+            % the timer draws only when no code runs, or in a uiwait.
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
+            waitForLines(app);
+            testCase.assertEqual(app.Views.Processed.Mode, "lines", 'It draws in a uiwait.');
+            app.addStep("SNV");
+            pause(1.2);
+            testCase.verifyEqual(app.Views.Processed.Mode, "density", 'This test is running.');
+            app.settle();
+            testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'settle draws at once.');
         end
 
-        function timersWorkWhileAWindowIsWaitedFor(testCase)
-            % uiwait, as in Preprocessing.pick: the user works meanwhile.
+        function aTimerRestsAfterSomethingWasDrawn(testCase)
             fig = figure(Visible='off');
             testCase.addTeardown(@() delete(fig));
             answers = containers.Map('KeyType', 'double', 'ValueType', 'any');
-            asks = timer('ExecutionMode', 'singleShot', 'StartDelay', 0.5, ...
-                'TimerFcn', @(~, ~) recordInto(answers, patworks.app.internal.isDrawing()));
+            asks = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.2, 'TasksToExecute', 6, ...
+                'TimerFcn', @(~, ~) recordInto(answers, patworks.app.internal.isResting()));
             testCase.addTeardown(@() delete(asks));
+            letTimersRun(fig, 0.1);      % the first uiwait may take a while
+            patworks.app.internal.isResting("drawn");
             start(asks);
-            uiwait(fig, 3);
-            testCase.assertEqual(double(answers.Count), 1);
-            testCase.verifyFalse(answers(1));
+            letTimersRun(fig, 4);
+            testCase.assertEqual(double(answers.Count), 6);
+            testCase.verifyFalse(answers(1), 'MATLAB may still be rendering it.');
+            testCase.verifyTrue(answers(6));
         end
 
         function colouringHoldsTheIdleTimer(testCase)
@@ -1280,11 +1287,11 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.assertEqual(app.Views.Processed.Mode, "density");
             waited = tic;
             while app.Views.Raw.Mode == "density" && toc(waited) < 10
-                pause(0.05);
+                letTimersRun(app.Figure, 0.1);
             end
             testCase.assertEqual(app.Views.Raw.Mode, "lines");
             logged = height(app.Timings);
-            pause(0.6);
+            letTimersRun(app.Figure, 1);
             app.settle();
             testCase.verifyEqual(height(app.Timings), logged, 'Nothing to settle: no row.');
             app.addStep("SNV");      % the spectra come back, and settle
@@ -1667,7 +1674,7 @@ end
 function waitForLines(app)
     deadline = tic;
     while (app.Views.Raw.Mode == "density" || app.Views.Processed.Mode == "density") && toc(deadline) < 10
-        pause(0.05);
+        letTimersRun(app.Figure, 0.1);
     end
 end
 

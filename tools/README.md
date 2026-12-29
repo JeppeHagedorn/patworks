@@ -203,7 +203,9 @@ seconds, status); `tests/LayoutTraceTest.m` checks the retry contract with a
 synthetic export function. `layoutVerdict` decides from the comparisons when
 a layout has settled, and `exportSettled` repeats `exportgraphics`, for
 classic figures and the plot gallery, until the picture stops changing
-(`tests/LayoutVerdictTest.m`).
+(`tests/LayoutVerdictTest.m`). The timers of an app window draw only while no
+code runs or a `uiwait` waits: `letTimersRun(FIG, SECONDS)` gives them that time
+in a script or a test, which `pause` does not.
 
 `renderAppGallery` opens every app state registered in `appGalleryStates`
 (one file per window under `tools/+appGallery/`, one `appGallery.entry(...)`
